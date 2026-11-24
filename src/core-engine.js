@@ -124,10 +124,13 @@ function selectObj(i){
   selectMany([o.id]);selIdx=i;sel=o;
 }
 function selectAll(){selectMany(objects.filter(function(o){return !o.hidden;}).map(function(o){return o.id;}));}
+/* v6.17: the Transform fields can show inches, millimetres, centimetres or pixels (window.__unit); internal geometry stays in pixels (96 per inch) */
+window.__unit={name:'in',k:DPI,dec:2,lock:false};
+function tfFmt(px){return(px/window.__unit.k).toFixed(window.__unit.dec);}
 function updateTransform(){
   var b=selectionBounds();if(!b)return;
-  document.getElementById('tfX').value=toIn(b.x);document.getElementById('tfY').value=toIn(b.y);
-  document.getElementById('tfW').value=toIn(b.w);document.getElementById('tfH').value=toIn(b.h);
+  document.getElementById('tfX').value=tfFmt(b.x);document.getElementById('tfY').value=tfFmt(b.y);
+  document.getElementById('tfW').value=tfFmt(b.w);document.getElementById('tfH').value=tfFmt(b.h);
 }
 
 /* ---------- grouping ---------- */
@@ -283,9 +286,13 @@ function endResize(){resizeOp=null;updateTransform();draw();}
 /* ---------- numeric Transform panel (X / Y / W / H, inches) ---------- */
 function applyTransformInput(){
   var b=selectionBounds();if(!b)return;
-  var nx=parseFloat(document.getElementById('tfX').value)*DPI,ny=parseFloat(document.getElementById('tfY').value)*DPI;
-  var nw=parseFloat(document.getElementById('tfW').value)*DPI,nh=parseFloat(document.getElementById('tfH').value)*DPI;
+  var K=window.__unit.k;
+  var nx=parseFloat(document.getElementById('tfX').value)*K,ny=parseFloat(document.getElementById('tfY').value)*K;
+  var nw=parseFloat(document.getElementById('tfW').value)*K,nh=parseFloat(document.getElementById('tfH').value)*K;
   if(![nx,ny,nw,nh].every(isFinite)){updateTransform();return;}
+  if(window.__unit.lock&&b.w>0.5&&b.h>0.5){   /* keep proportions: the field you just edited decides, the other follows */
+    if(window.__tfLast==='tfH')nw=nh*b.w/b.h;else if(window.__tfLast==='tfW')nh=nw*b.h/b.w;
+  }
   var list=selectedObjects().filter(function(o){return !o.locked;});if(!list.length)return;
   pushUndo();
   var sx=(b.w>0.5&&nw>0.5)?nw/b.w:1,sy=(b.h>0.5&&nh>0.5)?nh/b.h:1;
@@ -313,7 +320,7 @@ function drawMultiSelection(){
 /* ---------- UI wiring: transform inputs + Group/Ungroup buttons ---------- */
 (function(){
   ['tfX','tfY','tfW','tfH'].forEach(function(id){
-    var el=document.getElementById(id);if(el)el.addEventListener('change',applyTransformInput);
+    var el=document.getElementById(id);if(el)el.addEventListener('change',function(){window.__tfLast=id;applyTransformInput();window.__tfLast=null;});
   });
   var tp=document.querySelector('#tfH');var container=tp&&tp.closest('.spanel-body');
   if(container){

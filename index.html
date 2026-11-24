@@ -323,7 +323,7 @@ function exportSVG(){
 
 
 function toast(msg){
-  var t=document.createElement('div');t.className='toast';t.textContent=msg;
+  var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');t.textContent=msg;
   document.body.appendChild(t);setTimeout(function(){t.remove();},3000);
 }
 
@@ -479,10 +479,13 @@ function selectObj(i){
   selectMany([o.id]);selIdx=i;sel=o;
 }
 function selectAll(){selectMany(objects.filter(function(o){return !o.hidden;}).map(function(o){return o.id;}));}
+/* v6.17: the Transform fields can show inches, millimetres, centimetres or pixels (window.__unit); internal geometry stays in pixels (96 per inch) */
+window.__unit={name:'in',k:DPI,dec:2,lock:false};
+function tfFmt(px){return(px/window.__unit.k).toFixed(window.__unit.dec);}
 function updateTransform(){
   var b=selectionBounds();if(!b)return;
-  document.getElementById('tfX').value=toIn(b.x);document.getElementById('tfY').value=toIn(b.y);
-  document.getElementById('tfW').value=toIn(b.w);document.getElementById('tfH').value=toIn(b.h);
+  document.getElementById('tfX').value=tfFmt(b.x);document.getElementById('tfY').value=tfFmt(b.y);
+  document.getElementById('tfW').value=tfFmt(b.w);document.getElementById('tfH').value=tfFmt(b.h);
 }
 
 /* ---------- grouping ---------- */
@@ -638,9 +641,13 @@ function endResize(){resizeOp=null;updateTransform();draw();}
 /* ---------- numeric Transform panel (X / Y / W / H, inches) ---------- */
 function applyTransformInput(){
   var b=selectionBounds();if(!b)return;
-  var nx=parseFloat(document.getElementById('tfX').value)*DPI,ny=parseFloat(document.getElementById('tfY').value)*DPI;
-  var nw=parseFloat(document.getElementById('tfW').value)*DPI,nh=parseFloat(document.getElementById('tfH').value)*DPI;
+  var K=window.__unit.k;
+  var nx=parseFloat(document.getElementById('tfX').value)*K,ny=parseFloat(document.getElementById('tfY').value)*K;
+  var nw=parseFloat(document.getElementById('tfW').value)*K,nh=parseFloat(document.getElementById('tfH').value)*K;
   if(![nx,ny,nw,nh].every(isFinite)){updateTransform();return;}
+  if(window.__unit.lock&&b.w>0.5&&b.h>0.5){   /* keep proportions: the field you just edited decides, the other follows */
+    if(window.__tfLast==='tfH')nw=nh*b.w/b.h;else if(window.__tfLast==='tfW')nh=nw*b.h/b.w;
+  }
   var list=selectedObjects().filter(function(o){return !o.locked;});if(!list.length)return;
   pushUndo();
   var sx=(b.w>0.5&&nw>0.5)?nw/b.w:1,sy=(b.h>0.5&&nh>0.5)?nh/b.h:1;
@@ -668,7 +675,7 @@ function drawMultiSelection(){
 /* ---------- UI wiring: transform inputs + Group/Ungroup buttons ---------- */
 (function(){
   ['tfX','tfY','tfW','tfH'].forEach(function(id){
-    var el=document.getElementById(id);if(el)el.addEventListener('change',applyTransformInput);
+    var el=document.getElementById(id);if(el)el.addEventListener('change',function(){window.__tfLast=id;applyTransformInput();window.__tfLast=null;});
   });
   var tp=document.querySelector('#tfH');var container=tp&&tp.closest('.spanel-body');
   if(container){
@@ -1469,7 +1476,7 @@ function showShortcuts(){
     ['Ctrl++','Zoom In'],['Ctrl+-','Zoom Out'],['Ctrl+0','Fit to Canvas'],
     ['Del','Delete Selected'],['Esc','Deselect'],['F11','Fullscreen'],
     ['Alt+Click','Pan Canvas'],['Scroll','Zoom'],['Shift+Draw','Constrain Shape'],
-    ['Dbl-Click Text','Edit Text'],['Right-Click','Context Menu'],['Ctrl+V (image)','Paste from Clipboard']
+    ['Arrows','Nudge selection 1 px (Shift = 10 px)'],['Drag from ruler','Pull out a guide (drop it back on the ruler to remove)'],['U','Smart guides on/off'],['Ctrl+Shift+O','Project library'],['Alt+Click point','Pen: toggle smooth/corner point'],['Dbl-Click Text','Edit Text'],['Right-Click','Context Menu'],['Ctrl+V (image)','Paste from Clipboard']
   ];
   var html='<div style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;max-height:60vh;overflow-y:auto">';
   shortcuts.forEach(function(s){
@@ -1478,7 +1485,7 @@ function showShortcuts(){
   });
   html+='</div>';
   var overlay=document.createElement('div');
-  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:500;backdrop-filter:blur(8px)';
+  overlay.id='shortcutsDlg';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Keyboard shortcuts');overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:500;backdrop-filter:blur(8px)';
   overlay.innerHTML='<div style="background:var(--bg3);border:1px solid var(--bdr2);border-radius:16px;padding:28px;max-width:500px;width:92%;position:relative;box-shadow:0 20px 60px rgba(0,0,0,0.8)"><button onclick="this.parentElement.parentElement.remove()" style="position:absolute;top:10px;right:16px;background:none;border:none;color:var(--dim);font-size:20px;cursor:pointer">\u2715</button><h2 style="background:linear-gradient(90deg,var(--portal),var(--acid));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:16px;font-size:20px">\u2328 Keyboard Shortcuts</h2>'+html+'</div>';
   overlay.onclick=function(e){if(e.target===overlay)overlay.remove();};
   document.body.appendChild(overlay);
@@ -1737,6 +1744,104 @@ footer { background: var(--chrome); border-top-color: var(--chrome-line); color:
 .hbtn.cut, .mbtn.go { background: linear-gradient(135deg,var(--maroon2),var(--maroon)) !important; color: #fff !important; }
 .hbtn.cut:hover, .mbtn.go:hover { box-shadow: 0 0 24px rgba(179,48,79,.6) !important; }
 .rpanel-toggle:hover { background: var(--maroon2); color: #fff; }
+
+/* v6.16 accessibility */
+:focus-visible{outline:2px solid #f0a8bb;outline-offset:2px}
+html.hc{--bdr:#9a9aac;--bdr2:#c4c4d4;--dim:#d0d0dc;--txt:#fff}
+html.hc :focus-visible{outline:3px solid #fff;outline-offset:2px}
+html.hc .hbtn,html.hc .tbtn,html.hc input,html.hc select{border-color:#c4c4d4!important}
+html.big{font-size:118%}
+html.big .hbtn,html.big .ninput,html.big label,html.big select,html.big input{font-size:14px}
+html.rm *,html.rm *::before,html.rm *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}
+
+/* ===== v6.18 soft modern dark look (visual polish only: no layout or feature changes) ===== */
+:root {
+  --ws1:#3a3b47; --ws2:#2a2b34; --chrome:#22232b; --chrome2:#2d2e38; --chrome-line:#3d3e4b;
+  --panel:#1d1e26; --card:#262731; --field:#15161c; --line:#33343f; --line2:#444557;
+  --txt:#e6e7ee; --dim:#9fa1b4; --icon:#eceef5; --icon-dim:#b4b6c6;
+  --bdr:#33343f; --bdr2:#444557; --bg3:#262731; --bg4:#15161c; --bg2:#1d1e26;
+  --r:10px; --ui:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+}
+html.hc { --bdr:#9a9aac; --bdr2:#c4c4d4; --dim:#d0d0dc; --txt:#fff; }
+body { -webkit-font-smoothing: antialiased; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #4a4b5c; }
+#app { background: var(--chrome); }
+
+/* header: flatter, calmer */
+header { background: var(--chrome); border-bottom: 1px solid var(--line); box-shadow: 0 1px 0 rgba(255,255,255,.03) inset; }
+header::after, footer::before { display: none; }
+.logo { filter: none; border-radius: 12px; }
+.brand { font-weight: 800; letter-spacing: -.3px; background: none; -webkit-text-fill-color: #f4f4f9; color: #f4f4f9; }
+.hbtn { border-radius: 9px; background: rgba(255,255,255,.05); border: 1px solid var(--line); box-shadow: none; backdrop-filter: none; transition: background .15s, border-color .15s; }
+.hbtn:hover { background: rgba(255,255,255,.1); border-color: var(--line2); box-shadow: none; transform: none; }
+.hbtn:active { transform: scale(.98); }
+.hbtn.cut, .mbtn.go { border-radius: 10px; letter-spacing: .6px; box-shadow: 0 2px 10px rgba(138,28,56,.35); }
+.hbtn.cut:hover, .mbtn.go:hover { box-shadow: 0 4px 16px rgba(179,48,79,.5) !important; transform: none; }
+.dot { box-shadow: none; }
+.dot.on { box-shadow: 0 0 0 3px rgba(217,80,111,.2); }
+
+/* far-left rail, floating toolbar */
+.tab-rail { background: var(--chrome); border-right: 1px solid var(--line); }
+.vtab, .tbtn { border-radius: 10px; }
+.vtab:hover, .tbtn:hover { background: rgba(255,255,255,.09); }
+.vtab.on, .tbtn.on { box-shadow: 0 2px 8px rgba(138,28,56,.45); }
+.ftoolbar { background: rgba(46,47,58,.96); border: 1px solid var(--line); border-radius: 16px; padding: 7px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.tsep { background: var(--line); }
+.workspace { background: radial-gradient(ellipse at 50% 40%, var(--ws1) 0%, var(--ws2) 100%); }
+
+/* right-hand panels: calmer headings, roomier rows, readable labels */
+.rpanel { background: var(--panel); border-left: 1px solid var(--line); backdrop-filter: none; }
+.rpanel-toggle { background: var(--card); border-color: var(--line); color: var(--icon-dim); }
+.spanel { border-bottom: 1px solid var(--line); }
+.spanel-head { text-transform: none; letter-spacing: .2px; font: 600 13px var(--ui); color: #f1f2f8; background: transparent; padding: 12px 16px 6px; }
+.spanel-head:hover { background: rgba(255,255,255,.03); }
+.spanel-head::before { content: ''; width: 3px; height: 13px; border-radius: 2px; background: var(--maroon2); margin-right: 8px; flex: none; }
+.spanel-head { justify-content: flex-start; }
+#objCount, #swCount { margin-left: auto; font: 600 11px var(--ui) !important; color: var(--dim); background: rgba(255,255,255,.07); padding: 1px 8px; border-radius: 10px; }
+.spanel-head > span:nth-child(2):not(#objCount):not(#swCount) { margin-left: auto; font: 500 11px var(--ui) !important; opacity: 1 !important; color: var(--dim); text-transform: lowercase; }
+.spanel-head > span:nth-child(2):not(#objCount):not(#swCount)::first-letter { text-transform: uppercase; }
+.spanel-body { padding: 8px 16px 14px; }
+.opt-row { margin-bottom: 9px; gap: 8px; }
+.opt-row label, .spanel-body label { font-size: 12px; color: var(--dim); }
+.opt-row label { min-width: 46px; }
+.ninput, .sinput, select, .con-input input { background: var(--field); border: 1px solid var(--line); border-radius: 8px; color: var(--txt); }
+.ninput { padding: 5px 6px; font-size: 12px; min-width: 0; }
+[id^="tf"].ninput { width: 100%; }
+.ninput:focus, .sinput:focus, select:focus, .con-input input:focus { border-color: var(--maroon2); box-shadow: 0 0 0 3px rgba(179,48,79,.22); outline: none; }
+input[type=color] { border: 1px solid var(--line2); border-radius: 8px; background: var(--field); }
+input[type=range] { accent-color: var(--maroon2); }
+input[type=checkbox] { accent-color: var(--maroon2); }
+.rpanel .hbtn, .rpanel button { border-radius: 8px; }
+/* small grey sub-headings inside panels written with inline uppercase styles */
+.rpanel [style*="text-transform:uppercase"] { text-transform: none !important; letter-spacing: .2px !important; font: 600 11px var(--ui) !important; color: var(--icon-dim) !important; margin-top: 10px !important; }
+.sw { border: 2px solid rgba(255,255,255,.18); }
+.sw:hover { transform: scale(1.15); border-color: #fff; box-shadow: none; }
+
+/* layers */
+.litem { border-radius: 9px; }
+.litem:hover { background: rgba(255,255,255,.04); border-color: var(--line); }
+.litem.sel { border-color: var(--maroon2); background: rgba(179,48,79,.12); box-shadow: none; }
+.lname { font-size: 12px; }
+.lbtn:hover { color: #fff; background: rgba(255,255,255,.1); }
+#lpanel { background: rgba(46,47,58,.97) !important; border: 1px solid var(--line) !important; border-radius: 14px !important; box-shadow: 0 10px 30px rgba(0,0,0,.35) !important; }
+
+/* dialogs, toasts, status bar */
+footer { background: var(--chrome); border-top: 1px solid var(--line); }
+footer strong { color: #f0a8bb; }
+.modal { background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+.modal h2 { background: none; -webkit-text-fill-color: #f4f4f9; color: #f4f4f9; }
+.toast { background: var(--card); border: 1px solid var(--line2); border-left: 3px solid var(--maroon2); color: var(--txt); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.cbox { background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.cbox h3 { text-transform: none; letter-spacing: .2px; font: 600 14px var(--ui); color: #f1f2f8; }
+.cbox h3::before { box-shadow: none; background: var(--maroon2); border-radius: 2px; width: 3px; height: 14px; }
+.mbtn { border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.mbtn:hover { background: rgba(255,255,255,.1); box-shadow: none; transform: none; border-color: var(--line2); }
+.mitem:hover { background: rgba(255,255,255,.05); } .mitem.sel { background: rgba(179,48,79,.16); border-left-color: var(--maroon2); }
+.mgroup { text-transform: none; letter-spacing: .3px; font-size: 11px; color: var(--icon-dim); opacity: 1; }
+.con-toolbar, .con-input { background: var(--panel); border-color: var(--line); }
+#wandBar, #docTabs .dt { border-radius: 12px; }
 
 </style>
 <script src="fonts/fonts-bundle.js" onerror="window.FONT_BUNDLE=window.FONT_BUNDLE||[]"></script>
@@ -14922,6 +15027,665 @@ var qrcode = function() {
   syncRot();
 
   window.__transformHandles = { lineHandles: lineHandles, rotHandle: rotHandle };
+})();
+
+</script>
+<script>
+/* v6.17: units and proportion lock for the Transform fields. A row under X/Y/W/H: unit dropdown (in, mm, cm, px) and "Keep proportions".
+   Geometry stays in pixels (96 per inch); only what the fields show and accept changes. The choice is remembered in this browser. */
+(function () {
+  'use strict';
+  var U = window.__unit, tfH = document.getElementById('tfH'); if (!U || !tfH || document.getElementById('tfUnit')) return;
+  var UNITS = { in: { k: 96, dec: 2, step: 0.01 }, mm: { k: 96 / 25.4, dec: 1, step: 0.1 }, cm: { k: 96 / 2.54, dec: 2, step: 0.01 }, px: { k: 1, dec: 1, step: 1 } };
+  var grid = tfH.parentNode, body = grid.parentNode, row = document.createElement('div');
+  row.className = 'opt-row'; row.style.cssText = 'margin:-2px 0 8px;gap:8px;flex-wrap:wrap';
+  row.innerHTML = '<label for="tfUnit" style="font-size:11px;color:var(--dim)">Units</label><select id="tfUnit" title="Units for X, Y, W and H" style="min-width:0">' +
+    '<option value="in">in</option><option value="mm">mm</option><option value="cm">cm</option><option value="px">px</option></select>' +
+    '<label style="font-size:11px;cursor:pointer;display:flex;gap:4px;align-items:center" title="Changing W or H changes the other one by the same ratio"><input type="checkbox" id="tfLock"> Keep proportions</label>';
+  grid.parentNode.insertBefore(row, grid.nextSibling);
+  var sel = row.querySelector('#tfUnit'), lock = row.querySelector('#tfLock');
+  function apply(name) {
+    var d = UNITS[name] || UNITS.in; U.name = UNITS[name] ? name : 'in'; U.k = d.k; U.dec = d.dec; sel.value = U.name;
+    ['tfX', 'tfY', 'tfW', 'tfH'].forEach(function (id) { var el = document.getElementById(id); if (el) el.step = d.step; });
+    if (typeof selectionBounds === 'function' && selectionBounds()) updateTransform();
+    else ['tfX', 'tfY', 'tfW', 'tfH'].forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== '') el.value = ''; });
+  }
+  try { var p = JSON.parse(localStorage.getItem('sitc_prefs') || '{}'); if (p.unit && UNITS[p.unit]) { apply(p.unit); } if (p.lock) { U.lock = true; lock.checked = true; } } catch (e) { }
+  sel.onchange = function () { apply(sel.value); try { var p = JSON.parse(localStorage.getItem('sitc_prefs') || '{}'); p.unit = U.name; localStorage.setItem('sitc_prefs', JSON.stringify(p)); } catch (e) { } };
+  lock.onchange = function () { U.lock = lock.checked; try { var p = JSON.parse(localStorage.getItem('sitc_prefs') || '{}'); p.lock = U.lock; localStorage.setItem('sitc_prefs', JSON.stringify(p)); } catch (e) { } };
+  window.SizeUnits = { set: apply, get: function () { return { unit: U.name, lock: U.lock }; }, UNITS: UNITS };
+})();
+
+</script>
+<script>
+/* v6.17: Repeat panel - make a grid of copies of the selection (columns x rows with a gap), or fill the mat from the selection's position.
+   Groups are copied as groups. One Undo step. Shown whenever something is selected; gaps use the unit chosen under Transform. */
+(function () {
+  'use strict';
+  var rp = document.getElementById('rpanel'); if (!rp || window.Repeat) return;
+  var MAX = 400;
+
+  function gapPx(el) { var v = parseFloat(el.value); return isFinite(v) ? Math.max(0, v * window.__unit.k) : 0; }
+  function plan(cols, rows) { return Math.max(1, Math.min(200, Math.floor(+cols) || 1)) * Math.max(1, Math.min(200, Math.floor(+rows) || 1)); }
+
+  /* copies of the selection on a cols x rows grid; the selection itself stays at cell (0,0) */
+  function make(cols, rows, gx, gy) {
+    var base = selectedObjects(); if (!base.length) { toast('Select something to repeat first'); return 0; }
+    cols = Math.max(1, Math.min(200, Math.floor(cols) || 1)); rows = Math.max(1, Math.min(200, Math.floor(rows) || 1));
+    var n = cols * rows - 1; if (n < 1) { toast('Choose more than 1 column or row'); return 0; }
+    if (objects.length + n * base.length > MAX * 5) { toast('That would add too many objects'); return 0; }
+    var b = selectionBounds(), stepX = b.w + gx, stepY = b.h + gy, made = [], ids = base.map(function (o) { return o.id; });
+    pushUndo(); var gnext = nextGid();
+    for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+      if (!r && !c) continue;
+      var copies = cloneList(base), gmap = {};
+      copies.forEach(function (o) {
+        o.id = nextId++; translateObj(o, c * stepX, r * stepY); o.name = (o.name || o.type) + ' ' + (r * cols + c + 1);
+        if (o.gid) { if (!gmap[o.gid]) gmap[o.gid] = gnext++; o.gid = gmap[o.gid]; }
+        objects.push(o); made.push(o.id);
+      });
+    }
+    selectMany(ids.concat(made)); draw(); updateTransform(); return n;
+  }
+  /* how many copies fit right and down from the selection's top-left corner before the mat edge */
+  function fit(gx, gy) {
+    var b = selectionBounds(); if (!b) return { cols: 1, rows: 1 };
+    return { cols: Math.max(1, Math.floor((matW - b.x + gx) / (b.w + gx) + 1e-9)), rows: Math.max(1, Math.floor((matH - b.y + gy) / (b.h + gy) + 1e-9)) };
+  }
+
+  var panel = document.createElement('section'); panel.id = 'repeatPanel'; panel.className = 'spanel'; panel.style.display = 'none';
+  var num = function (id, v, min, w) { return '<input id="' + id + '" type="number" class="ninput" min="' + min + '" step="' + (min === 1 ? 1 : 0.01) + '" value="' + v + '" style="width:' + w + 'px">'; };
+  panel.innerHTML = '<div class="spanel-head" style="cursor:default"><span>Repeat</span><span style="font-size:10px;opacity:.7">COPIES IN A GRID</span></div><div class="spanel-body">' +
+    '<div class="opt-row"><label for="rpCols">Columns</label>' + num('rpCols', 3, 1, 56) + '<label for="rpRows" style="margin-left:6px">Rows</label>' + num('rpRows', 2, 1, 56) + '</div>' +
+    '<div class="opt-row"><label for="rpGx">Gap X</label>' + num('rpGx', 0.1, 0, 62) + '<label for="rpGy" style="margin-left:6px">Gap Y</label>' + num('rpGy', 0.1, 0, 62) + '<span id="rpU" style="font:10px var(--mono);color:var(--dim)">in</span></div>' +
+    '<div style="display:flex;gap:3px;margin-top:4px"><button type="button" class="mbtn" id="rpGo" style="flex:1;padding:5px;font-size:10px" title="Make the copies">Make copies</button>' +
+    '<button type="button" class="mbtn" id="rpFill" style="flex:1;padding:5px;font-size:10px" title="Fill the mat with copies to the right and down from where the selection is">Fill mat</button></div>' +
+    '<div id="rpInfo" style="font-size:10px;line-height:1.5;color:var(--dim);margin-top:5px"></div></div>';
+  var lay = document.getElementById('layerList'); lay = lay && lay.closest('.spanel');
+  if (lay && lay.parentNode) lay.parentNode.insertBefore(panel, lay); else rp.appendChild(panel);
+  var $ = function (id) { return panel.querySelector('#' + id); };
+  function info() {
+    var c = plan($('rpCols').value, 1) , r = plan(1, $('rpRows').value), n = c * r - 1; $('rpU').textContent = window.__unit.name;
+    $('rpInfo').textContent = n >= 1 ? 'Adds ' + n + ' cop' + (n > 1 ? 'ies' : 'y') + ' of the selection. The selection stays in the top-left cell.' : 'Choose 2 or more columns or rows.';
+  }
+  ['rpCols', 'rpRows', 'rpGx', 'rpGy'].forEach(function (id) { $(id).addEventListener('input', info); });
+  $('rpGo').onclick = function () { var n = make($('rpCols').value, $('rpRows').value, gapPx($('rpGx')), gapPx($('rpGy'))); if (n) toast('Made ' + n + ' cop' + (n > 1 ? 'ies' : 'y')); };
+  $('rpFill').onclick = function () {
+    var gx = gapPx($('rpGx')), gy = gapPx($('rpGy')), f = fit(gx, gy); $('rpCols').value = f.cols; $('rpRows').value = f.rows;
+    var n = make(f.cols, f.rows, gx, gy); if (n) toast('Filled the mat: ' + f.cols + ' x ' + f.rows); else toast('Only one fits from here; move the selection towards the top-left first'); info();
+  };
+  function refresh() { panel.style.display = selIds.length >= 1 ? 'block' : 'none'; info(); }
+  var baseRefresh = refreshLayers; refreshLayers = function () { baseRefresh.apply(this, arguments); refresh(); };
+  window.Repeat = { make: make, fit: fit }; refresh();
+})();
+
+</script>
+<script>
+/* v6.17: Auto-arrange - pack the selected objects (groups as one unit) onto the mat in rows to use less material.
+   Added to the Arrange panel. Objects that do not fit stay where they are and are reported. One Undo step. */
+(function () {
+  'use strict';
+  var panel = document.getElementById('arrangePanel'); if (!panel || window.AutoArrange) return;
+  var body = panel.querySelector('.spanel-body');
+
+  function shelf(us, W, H, gap, m) {                     /* us sorted as wanted; returns {placed:[{u,x,y}], failed:[u], used} */
+    var x = m, y = m, rowH = 0, placed = [], failed = [], usedW = 0;
+    us.forEach(function (u) {
+      if (u.w + 2 * m > W || u.h + 2 * m > H) { failed.push(u); return; }
+      if (x + u.w > W - m + 1e-6) { x = m; y += rowH + gap; rowH = 0; }
+      if (y + u.h > H - m + 1e-6) { failed.push(u); return; }
+      placed.push({ u: u, x: x, y: y }); x += u.w + gap; rowH = Math.max(rowH, u.h); usedW = Math.max(usedW, x - gap);
+    });
+    return { placed: placed, failed: failed, used: y + rowH };
+  }
+  function run(gap, margin) {
+    var us = window.Arrange.units(); if (us.length < 2) { toast('Select two or more objects to arrange'); return null; }
+    var by = function (f) { return us.slice().sort(function (a, b) { return f(b) - f(a) || b.w * b.h - a.w * a.h; }); };
+    var tries = [by(function (u) { return u.h; }), by(function (u) { return u.w; }), by(function (u) { return u.w * u.h; })].map(function (o) { return shelf(o, matW, matH, gap, margin); });
+    tries.sort(function (a, b) { return a.failed.length - b.failed.length || a.used - b.used; });
+    var best = tries[0]; pushUndo();
+    best.placed.forEach(function (p) { var dx = p.x - p.u.x, dy = p.y - p.u.y; p.u.items.forEach(function (o) { translateObj(o, dx, dy); }); });
+    draw(); updateTransform();
+    var r = { placed: best.placed.length, failed: best.failed.length };
+    toast(r.failed ? r.placed + ' arranged; ' + r.failed + ' did not fit on the mat and stayed where they were' : 'Arranged ' + r.placed + ' objects on the mat');
+    return r;
+  }
+
+  var sec = document.createElement('div');
+  sec.innerHTML = '<div style="font:700 9px var(--ui);text-transform:uppercase;letter-spacing:1.5px;color:var(--portal);margin:8px 0 4px">Pack onto the mat</div>' +
+    '<div class="opt-row"><label for="aaGap">Gap</label><input id="aaGap" type="number" class="ninput" min="0" step="0.01" value="0.1" style="width:62px"><span id="aaU" style="font:10px var(--mono);color:var(--dim)">in</span>' +
+    '<button type="button" class="mbtn" id="aaGo" style="flex:1;padding:5px;font-size:10px" title="Pack the selected objects tightly in rows on the mat">Auto-arrange</button></div>';
+  body.appendChild(sec);
+  var gap = sec.querySelector('#aaGap');
+  sec.querySelector('#aaGo').onclick = function () {
+    sec.querySelector('#aaU').textContent = window.__unit.name;
+    var g = Math.max(0, (parseFloat(gap.value) || 0) * window.__unit.k); run(g, Math.max(g, 0.1 * 96 / 2));
+  };
+  var baseRefresh = refreshLayers; refreshLayers = function () { baseRefresh.apply(this, arguments); sec.querySelector('#aaU').textContent = window.__unit.name; };
+  window.AutoArrange = { run: run };
+})();
+
+</script>
+<script>
+/* v6.17: Image Trace - turn a picture (PNG/JPG on the mat) into vector shapes you can cut.
+   Modes: Outline (one cut line around the subject), Black & white (one shape from dark areas), Colours (2-12 colour shapes, stacked so there are no gaps).
+   The result is a group of ordinary path objects placed over the picture; the original picture is hidden (not deleted), and one Undo brings everything back. */
+(function () {
+  'use strict';
+  var rp = document.getElementById('rpanel'), MO = window.MaskOps, TP = window.TextPaths; if (!rp || !MO || !TP || window.ImageTrace) return;
+  var MAXPX = 1200;
+
+  function frameOf(o) { var b = objBounds(o); return { x: b.x, y: b.y, w: Math.max(1, b.w), h: Math.max(1, b.h) }; }
+  function raster(o) {                                  /* the picture as pixels, rotation included */
+    var f = frameOf(o), sc = Math.min(2, MAXPX / Math.max(f.w, f.h)), w = Math.max(1, Math.round(f.w * sc)), h = Math.max(1, Math.round(f.h * sc));
+    var c = document.createElement('canvas'); c.width = w; c.height = h; var x = c.getContext('2d', { willReadFrequently: true });
+    x.scale(w / f.w, h / f.h); x.translate(-f.x, -f.y); drawImageObj(x, o);
+    return { d: x.getImageData(0, 0, w, h).data, w: w, h: h, sc: w / f.w, ox: f.x, oy: f.y };
+  }
+  function hex(r, g, b) { return '#' + [r, g, b].map(function (v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? '0' : '') + v.toString(16); }).join(''); }
+
+  /* ---- colour quantising: k-means on a sample, farthest-first start (deterministic) ---- */
+  function quantise(R, k) {
+    var d = R.d, n = R.w * R.h, idx = [], i, step = Math.max(1, Math.floor(n / 30000));
+    for (i = 0; i < n; i += step) if (d[i * 4 + 3] > 128) idx.push(i);
+    if (!idx.length) return null;
+    var cen = [], p = idx[0] * 4; cen.push([d[p], d[p + 1], d[p + 2]]);
+    function dist(a, r, g, b) { return (a[0] - r) * (a[0] - r) + (a[1] - g) * (a[1] - g) + (a[2] - b) * (a[2] - b); }
+    while (cen.length < k) {
+      var bi = -1, bd = -1;
+      idx.forEach(function (j) { var q = j * 4, m = Infinity; cen.forEach(function (c) { var dd = dist(c, d[q], d[q + 1], d[q + 2]); if (dd < m) m = dd; }); if (m > bd) { bd = m; bi = j; } });
+      if (bd <= 0) break; cen.push([d[bi * 4], d[bi * 4 + 1], d[bi * 4 + 2]]);
+    }
+    for (var it = 0; it < 8; it++) {
+      var sum = cen.map(function () { return [0, 0, 0, 0]; });
+      idx.forEach(function (j) { var q = j * 4, bc = 0, bd2 = Infinity; for (var c = 0; c < cen.length; c++) { var dd = dist(cen[c], d[q], d[q + 1], d[q + 2]); if (dd < bd2) { bd2 = dd; bc = c; } } var s = sum[bc]; s[0] += d[q]; s[1] += d[q + 1]; s[2] += d[q + 2]; s[3]++; });
+      cen = cen.map(function (c, ci) { var s = sum[ci]; return s[3] ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : c; });
+    }
+    var lab = new Uint8Array(n).fill(255), cnt = new Array(cen.length).fill(0);
+    for (i = 0; i < n; i++) { var q = i * 4; if (d[q + 3] <= 128) continue; var bc2 = 0, bd3 = Infinity; for (var c2 = 0; c2 < cen.length; c2++) { var d2 = dist(cen[c2], d[q], d[q + 1], d[q + 2]); if (d2 < bd3) { bd3 = d2; bc2 = c2; } } lab[i] = bc2; cnt[bc2]++; }
+    var order = cen.map(function (_, i2) { return i2; }).filter(function (i2) { return cnt[i2] > 0; }).sort(function (a, b) { return cnt[b] - cnt[a]; });   /* biggest colour first = bottom layer */
+    return { lab: lab, cen: cen, order: order, cnt: cnt };
+  }
+
+  function loopsOf(mask, R, opt) {
+    var eps = Math.max(0.3, 3 - opt.detail * 0.27), minA = Math.max(0, opt.specks) * R.sc * R.sc;
+    var L = MO.maskToPaths(mask, R.w, R.h, { eps: eps, smooth: false, minArea: Math.max(1, minA) }) || [];
+    if (opt.smooth) L = L.map(function (P) {                /* round the stair-steps, but keep loops that run along the picture's edge square */
+      var edge = P.some(function (q) { return q[0] <= 0 || q[1] <= 0 || q[0] >= R.w || q[1] >= R.h; }); return edge ? P : MO.chaikin(P);
+    });
+    return L;
+  }
+  function toContours(loops, R) { return loops.map(function (L) { return { points: L.map(function (p) { return [R.ox + p[0] / R.sc, R.oy + p[1] / R.sc]; }), closed: true }; }); }
+
+  /* opt: {mode:'outline'|'bw'|'colour', threshold, invert, colours, detail, specks, smooth, stack, hide} -> {made:[ids], loops:n} | null */
+  function trace(o, opt) {
+    if (!o || o.type !== 'image') { toast('Select a picture first'); return null; }
+    if (!(o.img && o.img.complete && o.img.naturalWidth)) { toast('That picture is still loading'); return null; }
+    var R = raster(o), n = R.w * R.h, d = R.d, i, layers = [];
+    if (opt.mode === 'outline') {
+      var hasAlpha = false; for (i = 3; i < d.length; i += 4) if (d[i] < 250) { hasAlpha = true; break; }
+      var m; if (hasAlpha) { m = new Uint8Array(n); for (i = 0; i < n; i++) m[i] = d[i * 4 + 3] > 8 ? 1 : 0; } else m = MO.subjectMask(d, R.w, R.h, 40);
+      layers.push({ mask: m, fill: 'none', stroke: '#ff2d95', name: 'Trace outline' });
+    } else if (opt.mode === 'bw') {
+      var mb = new Uint8Array(n), th = +opt.threshold;
+      for (i = 0; i < n; i++) { var q = i * 4; if (d[q + 3] <= 128) continue; var lum = 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2]; mb[i] = (opt.invert ? lum >= th : lum < th) ? 1 : 0; }
+      layers.push({ mask: mb, fill: opt.invert ? '#ffffff' : '#000000', name: 'Trace black' });
+    } else {
+      var Q = quantise(R, Math.max(2, Math.min(12, Math.round(+opt.colours)))); if (!Q) { toast('That picture is empty'); return null; }
+      Q.order.forEach(function (c, rank) {
+        var mk = new Uint8Array(n);
+        for (i = 0; i < n; i++) { var l = Q.lab[i]; if (l === 255) continue; if (opt.stack ? Q.order.indexOf(l) >= rank : l === c) mk[i] = 1; }
+        layers.push({ mask: mk, fill: hex(Q.cen[c][0], Q.cen[c][1], Q.cen[c][2]), name: 'Trace ' + hex(Q.cen[c][0], Q.cen[c][1], Q.cen[c][2]) });
+      });
+    }
+    var made = [], total = 0, objs = [];
+    for (var li = 0; li < layers.length; li++) {
+      var L = layers[li], loops = loopsOf(L.mask, R, opt); if (!loops.length) continue; total += loops.length;
+      if (total > 6000) { toast('Too detailed: lower Detail or Colours, or raise Remove specks'); return null; }
+      var g = TP.makePathGeometry(toContours(loops, R)); if (!g) continue;
+      var po = { id: 0, type: 'path', name: L.name, fill: L.fill, stroke: L.stroke || 'none', strokeW: L.stroke ? 2 : 0, alpha: 1 }; Object.assign(po, g); objs.push(po);
+    }
+    if (!objs.length) { toast('Nothing to trace: try a different threshold or mode'); return null; }
+    pushUndo(); var gid = objs.length > 1 ? nextGid() : 0, at = objects.indexOf(o) + 1;
+    objs.forEach(function (p) { p.id = nextId++; if (gid) p.gid = gid; made.push(p.id); });
+    objects.splice.apply(objects, [at, 0].concat(objs));
+    if (opt.hide) o.hidden = true;
+    selectMany(made); refreshLayers(); draw();
+    toast('Traced into ' + objs.length + ' shape' + (objs.length > 1 ? 's' : '') + ' (' + total + ' contours)' + (opt.hide ? '; the picture is hidden, Undo brings it back' : ''));
+    return { made: made, loops: total };
+  }
+
+  /* ---------- panel ---------- */
+  var panel = document.createElement('section'); panel.id = 'tracePanel'; panel.className = 'spanel'; panel.style.display = 'none';
+  var rng = function (id, label, min, max, v, step) { return '<div class="opt-row" id="' + id + 'Row"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="range" min="' + min + '" max="' + max + '" step="' + (step || 1) + '" value="' + v + '" style="flex:1;min-width:70px"><span id="' + id + 'V" style="font:10px var(--mono);color:var(--dim);width:26px;text-align:right">' + v + '</span></div>'; };
+  panel.innerHTML = '<div class="spanel-head" style="cursor:default"><span>Image Trace</span><span style="font-size:10px;opacity:.7">SELECTED PICTURE</span></div><div class="spanel-body">' +
+    '<div class="opt-row"><label for="trMode">Mode</label><select id="trMode" style="flex:1;min-width:0"><option value="outline">Outline (cut line around it)</option><option value="bw">Black &amp; white</option><option value="colour">Colours</option></select></div>' +
+    rng('trTh', 'Threshold', 10, 245, 128) + '<div class="opt-row" id="trInvRow"><label style="font-size:11px;cursor:pointer"><input type="checkbox" id="trInv"> Trace the light areas instead</label></div>' +
+    rng('trCol', 'Colours', 2, 12, 5) + '<div class="opt-row" id="trStackRow"><label style="font-size:11px;cursor:pointer" title="Each colour sits on the one below, so there are no gaps between colours"><input type="checkbox" id="trStack" checked> Stack colours (no gaps)</label></div>' +
+    rng('trDet', 'Detail', 1, 10, 6) + rng('trSpk', 'Remove specks', 0, 100, 12) +
+    '<div class="opt-row"><label style="font-size:11px;cursor:pointer"><input type="checkbox" id="trSm" checked> Smooth corners</label><label style="font-size:11px;cursor:pointer;margin-left:6px"><input type="checkbox" id="trHide" checked> Hide the picture</label></div>' +
+    '<button type="button" class="mbtn go" id="trGo" style="width:100%;margin-top:4px">Trace image</button>' +
+    '<div id="trInfo" style="font-size:10px;line-height:1.5;color:var(--dim);margin-top:5px"></div></div>';
+  var lay = document.getElementById('layerList'); lay = lay && lay.closest('.spanel');
+  if (lay && lay.parentNode) lay.parentNode.insertBefore(panel, lay); else rp.appendChild(panel);
+  var $ = function (id) { return panel.querySelector('#' + id); };
+  ['trTh', 'trCol', 'trDet', 'trSpk'].forEach(function (id) { $(id).addEventListener('input', function () { $(id + 'V').textContent = this.value; }); });
+  function mode() {
+    var m = $('trMode').value; $('trThRow').style.display = $('trInvRow').style.display = m === 'bw' ? '' : 'none'; $('trColRow').style.display = $('trStackRow').style.display = m === 'colour' ? '' : 'none';
+    $('trInfo').textContent = m === 'outline' ? 'One cut line around the picture (uses transparency, or the plain background colour).' : m === 'bw' ? 'One shape from the dark areas: good for logos, line art and text. Lower the threshold for less.' : 'Fewer colours trace faster and cut cleaner.';
+  }
+  $('trMode').onchange = mode;
+  $('trGo').onclick = function () {
+    trace(sel, { mode: $('trMode').value, threshold: $('trTh').value, invert: $('trInv').checked, colours: $('trCol').value, stack: $('trStack').checked, detail: +$('trDet').value, specks: +$('trSpk').value, smooth: $('trSm').checked, hide: $('trHide').checked });
+  };
+  function refresh() { panel.style.display = (sel && sel.type === 'image' && selIds.length === 1) ? 'block' : 'none'; mode(); }
+  var baseRefresh = refreshLayers; refreshLayers = function () { baseRefresh.apply(this, arguments); refresh(); };
+  window.ImageTrace = { trace: trace, quantise: quantise, raster: raster }; refresh();
+})();
+
+</script>
+<script>
+/* v6.17: Text on Path - bend text around a circle, along a line or curve, or around any shape.
+   Select one text object and one shape (rectangle, circle, star, polygon, line or path), then use the Text on Path panel.
+   The text becomes shapes (like Convert Text to Shapes) laid along the outline; the shape stays. One Undo brings the text back. */
+(function () {
+  'use strict';
+  var rp = document.getElementById('rpanel'), TP = window.TextPaths, SW = window.ShapeWarp, FL = window.FontLib; if (!rp || !TP || !SW || !FL || window.TextOnPath) return;
+  var OK = { rect: 1, ellipse: 1, star: 1, polygon: 1, line: 1, path: 1 };
+
+  function pick() {                                           /* {text, shape} when exactly one text and one usable shape are selected */
+    var l = selectedObjects(); if (l.length !== 2) return null;
+    var t = l.filter(function (o) { return o.type === 'text'; }), s = l.filter(function (o) { return OK[o.type]; });
+    return t.length === 1 && s.length === 1 ? { text: t[0], shape: s[0] } : null;
+  }
+  function polyline(shape) {                                  /* longest outline of the shape, rotation applied, ~2px segments */
+    var cs = SW.outline(shape).map(function (c) { return SW.densify(c, 2); }); if (!cs.length) return null;
+    var best = cs[0]; cs.forEach(function (c) { if (c.pts.length > best.pts.length) best = c; });
+    var pts = best.pts.map(function (p) { return isRot(shape) ? rotPt(shape, p[0], p[1]) : p; });
+    return { pts: pts, closed: best.closed };
+  }
+  function area(P) { var a = 0; for (var i = 0, n = P.length; i < n; i++) { var p = P[i], q = P[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
+  function prepare(pl, side) {                                /* orient the path, measure it, find the anchor (top for outside, bottom for inside, middle for open) */
+    var P = pl.pts.slice(), closed = pl.closed;
+    if (closed) { var cw = area(P) > 0; if ((side === 'outside') !== cw) P.reverse(); }
+    else if (P[P.length - 1][0] < P[0][0]) P.reverse();       /* open: read left to right */
+    var cum = [0], n = P.length, segs = closed ? n : n - 1, i;
+    for (i = 0; i < segs; i++) { var a = P[i], b = P[(i + 1) % n]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    var L = cum[segs], anchor = L / 2;
+    if (closed) { var bi = 0; for (i = 1; i < n; i++) if (side === 'outside' ? P[i][1] < P[bi][1] : P[i][1] > P[bi][1]) bi = i; anchor = cum[bi]; }
+    return { P: P, cum: cum, L: L, closed: closed, n: n, segs: segs, anchor: anchor };
+  }
+  function at(pa, s) {                                        /* point and unit tangent at arc length s (wraps if closed, extends straight if open) */
+    var P = pa.P, cum = pa.cum, n = pa.n, i, lo = 0, hi = pa.segs - 1;
+    if (pa.closed) s = ((s % pa.L) + pa.L) % pa.L;
+    var idx;
+    if (!pa.closed && s <= 0) idx = 0; else if (!pa.closed && s >= pa.L) idx = pa.segs - 1;
+    else { while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (cum[mid] <= s) lo = mid; else hi = mid - 1; } idx = lo; }
+    var a = P[idx], b = P[(idx + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = (s - cum[idx]) / len;
+    return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, tx: (b[0] - a[0]) / len, ty: (b[1] - a[1]) / len };
+  }
+  function norm(c) { return c && c.points ? { points: c.points, closed: c.closed !== false } : { points: c, closed: true }; }
+  function dens(P, max) {
+    var out = [], n = P.length;
+    for (var i = 0; i < n; i++) { var a = P[i], b = P[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.ceil(len / max)); for (var j = 0; j < k; j++) out.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); }
+    return out;
+  }
+
+  /* opt: {side:'outside'|'inside', pos:-50..50 (% of the path length, from the top / bottom / middle)} -> Promise<id|null> */
+  function apply(t, shape, opt) {
+    opt = opt || {}; var pl = polyline(shape); if (!pl) { toast('That shape has no outline to follow'); return Promise.resolve(null); }
+    var flat = Object.assign({}, t, { rot: 0, curve: 0, warp: 'none' });
+    return FL.outlineText(flat).then(function (r) {
+      var cs = (r.contours || []).map(norm); if (!cs.length) { toast('Nothing to bend (empty text?)'); return null; }
+      var b = TP.contoursBounds(cs), cx = (b.minX + b.maxX) / 2, pa = prepare(pl, opt.side === 'inside' ? 'inside' : 'outside'), base = pa.anchor + (+opt.pos || 0) / 100 * pa.L, by = t.y;
+      var out = cs.map(function (c) {
+        return { closed: true, points: dens(c.points, 1.5).map(function (p) {
+          var s = base + (p[0] - cx), v = by - p[1], q = at(pa, s); return [q.x + q.ty * v, q.y - q.tx * v];
+        }) };
+      });
+      var g = TP.makePathGeometry(out); if (!g) return null;
+      var idx = objects.indexOf(t); if (idx < 0) return null;
+      pushUndo();
+      var po = { id: nextId++, type: 'path', name: 'Text on path: ' + String(t.text || '').slice(0, 15), fill: (t.fill && t.fill !== 'none') ? t.fill : (t.stroke && t.stroke !== 'none' ? t.stroke : '#ffffff'),
+        stroke: t.stroke && t.stroke !== 'none' ? t.stroke : 'none', strokeW: t.stroke && t.stroke !== 'none' ? (t.strokeW || 1) : 0, alpha: t.alpha == null ? 1 : t.alpha };
+      Object.assign(po, g); objects[idx] = po; selectMany([po.id, shape.id]); refreshLayers(); draw(); updateTransform();
+      toast('Text placed on the shape; Undo brings the editable text back'); return po.id;
+    }, function (e) { toast(String(e && e.message || e).slice(0, 160)); return null; });
+  }
+
+  /* ---------- panel ---------- */
+  var panel = document.createElement('section'); panel.id = 'textPathPanel'; panel.className = 'spanel'; panel.style.display = 'none';
+  panel.innerHTML = '<div class="spanel-head" style="cursor:default"><span>Text on Path</span><span style="font-size:10px;opacity:.7">TEXT + SHAPE</span></div><div class="spanel-body">' +
+    '<div class="opt-row"><label for="tpSide">Side</label><select id="tpSide" style="flex:1;min-width:0"><option value="outside">Outside (top of a circle)</option><option value="inside">Inside (bottom of a circle)</option></select></div>' +
+    '<div class="opt-row"><label for="tpPos">Position</label><input id="tpPos" type="range" min="-50" max="50" step="1" value="0" style="flex:1;min-width:70px"><span id="tpPosV" style="font:10px var(--mono);color:var(--dim);width:30px;text-align:right">0%</span></div>' +
+    '<button type="button" class="mbtn go" id="tpGo" style="width:100%;margin-top:4px">Put text on shape</button>' +
+    '<div style="font-size:10px;line-height:1.5;color:var(--dim);margin-top:5px">Select one text and one shape. The text is centred at the top (outside) or bottom (inside) of a closed shape, or the middle of a line; Position slides it along. The text turns into shapes, so set the wording and font first. Side applies to closed shapes only.</div></div>';
+  var lay = document.getElementById('layerList'); lay = lay && lay.closest('.spanel');
+  if (lay && lay.parentNode) lay.parentNode.insertBefore(panel, lay); else rp.appendChild(panel);
+  var $ = function (id) { return panel.querySelector('#' + id); };
+  $('tpPos').addEventListener('input', function () { $('tpPosV').textContent = this.value + '%'; });
+  $('tpGo').onclick = function () { var p = pick(); if (!p) return toast('Select one text object and one shape'); apply(p.text, p.shape, { side: $('tpSide').value, pos: +$('tpPos').value }); };
+  function refresh() { panel.style.display = pick() ? 'block' : 'none'; }
+  var baseRefresh = refreshLayers; refreshLayers = function () { baseRefresh.apply(this, arguments); refresh(); };
+  window.TextOnPath = { apply: apply, prepare: prepare, polyline: polyline }; refresh();
+})();
+
+</script>
+<script>
+/* v6.16: guides and smart snapping.
+   - Drag from the top ruler for a horizontal guide, from the left ruler for a vertical one. Drag a guide to move it; drop it back on the ruler (or double-click it) to delete it.
+   - While you drag objects they snap to other objects' edges/centres, the mat edges/centre and your guides (within 6 screen pixels), with a dashed guide line shown.
+   - Smart guides can be switched off (key U, or Accessibility & guides in the shortcuts window). Guides are saved in project files. */
+(function () {
+  'use strict';
+  var cv = document.getElementById('cvs'); if (!cv || window.Guides) return;
+  var data = { v: [], h: [] }, show = true, smart = true, lines = [], gd = null, RULER = 22, THR = 6;
+  try { var pr = JSON.parse(localStorage.getItem('sitc_prefs') || '{}'); if (pr.smartGuides === false) smart = false; if (pr.showGuides === false) show = false; } catch (e) { }
+
+  function mpos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  function guideAt(m) {                                   /* screen-space hit test of a guide */
+    for (var i = 0; i < data.v.length; i++) if (Math.abs(m.x - (panX + data.v[i] * zoom)) <= 4 && m.y > RULER) return { axis: 'v', i: i };
+    for (var j = 0; j < data.h.length; j++) if (Math.abs(m.y - (panY + data.h[j] * zoom)) <= 4 && m.x > RULER) return { axis: 'h', i: j };
+    return null;
+  }
+
+  /* ----- creating / moving / deleting guides ----- */
+  cv.addEventListener('mousedown', function (e) {
+    if (e.button !== 0 || e.altKey || (typeof tool !== 'undefined' && tool === 'hand') || window.__nodeEdit) return;
+    var m = mpos(e), g = null;
+    if (m.x < RULER && m.y >= RULER) { data.v.push(0); g = { axis: 'v', i: data.v.length - 1, isNew: true }; }
+    else if (m.y < RULER && m.x >= RULER) { data.h.push(0); g = { axis: 'h', i: data.h.length - 1, isNew: true }; }
+    else if (show) { var hit = guideAt(m); if (hit && hitTest(s2c(m.x, m.y).x, s2c(m.x, m.y).y) < 0) g = hit; }
+    if (!g) return;
+    e.stopImmediatePropagation(); e.preventDefault(); gd = g; place(e); cv.style.cursor = g.axis === 'v' ? 'ew-resize' : 'ns-resize';
+  }, true);
+  function place(e) { var m = mpos(e), p = s2c(m.x, m.y); if (gd.axis === 'v') data.v[gd.i] = p.x; else data.h[gd.i] = p.y; show = true; draw(); }
+  window.addEventListener('mousemove', function (e) { if (!gd) return; e.stopImmediatePropagation(); place(e); }, true);
+  window.addEventListener('mouseup', function (e) {
+    if (!gd) return; e.stopImmediatePropagation(); var m = mpos(e), g = gd; gd = null;
+    var inRuler = g.axis === 'v' ? m.x < RULER : m.y < RULER;
+    if (inRuler) (g.axis === 'v' ? data.v : data.h).splice(g.i, 1);
+    if (typeof setTool === 'function') setTool(tool); draw();
+  }, true);
+  cv.addEventListener('dblclick', function (e) {
+    if (!show) return; var m = mpos(e), g = guideAt(m); if (!g) return; var p = s2c(m.x, m.y);
+    if (hitTest(p.x, p.y) >= 0) return; e.stopImmediatePropagation(); e.preventDefault(); (g.axis === 'v' ? data.v : data.h).splice(g.i, 1); draw();
+  }, true);
+
+  /* ----- smart snapping while dragging objects ----- */
+  function targets(axis) {
+    var out = axis === 'x' ? [0, matW / 2, matW] : [0, matH / 2, matH];
+    objects.forEach(function (o) {
+      if (o.hidden || selIds.indexOf(o.id) >= 0) return; var b = objBounds(o); if (!(b.w > 0 || b.h > 0)) return;
+      if (axis === 'x') out.push(b.x, b.x + b.w / 2, b.x + b.w); else out.push(b.y, b.y + b.h / 2, b.y + b.h);
+    });
+    return out.concat(axis === 'x' ? data.v : data.h);
+  }
+  function best(srcs, tgts) {
+    var thr = THR / zoom, b = null;
+    srcs.forEach(function (s) { tgts.forEach(function (t) { var d = t - s; if (Math.abs(d) <= thr && (!b || Math.abs(d) < Math.abs(b.d))) b = { d: d, t: t }; }); });
+    return b;
+  }
+  var baseDoDrag = doDrag;
+  doDrag = function (pt) {
+    lines = [];
+    if (!smart || !dragStartPt || !dragAnchor || !sel || (!dragMoved && Math.hypot(pt.x - dragStartPt.x, pt.y - dragStartPt.y) * zoom < 3)) return baseDoDrag(pt);
+    var B = selectionBounds(); if (!B) return baseDoDrag(pt);
+    var tx = dragAnchor.x + (pt.x - dragStartPt.x) - sel.x, ty = dragAnchor.y + (pt.y - dragStartPt.y) - sel.y;
+    var L = B.x + tx, T = B.y + ty, bx = best([L, L + B.w / 2, L + B.w], targets('x')), by = best([T, T + B.h / 2, T + B.h], targets('y'));
+    if (!bx && !by) return baseDoDrag(pt);
+    var was = snapOn; snapOn = false;
+    try { baseDoDrag({ x: pt.x + (bx ? bx.d : 0), y: pt.y + (by ? by.d : 0) }); } finally { snapOn = was; }
+    if (bx) lines.push({ axis: 'v', pos: bx.t }); if (by) lines.push({ axis: 'h', pos: by.t });
+    draw();
+  };
+  var baseEnd = endDrag; endDrag = function () { lines = []; return baseEnd.apply(this, arguments); };
+
+  /* ----- overlay ----- */
+  var baseDraw = draw;
+  draw = function () {
+    baseDraw.apply(this, arguments);
+    if (!show && !lines.length) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(RULER, RULER, W - RULER, H - RULER); ctx.clip(); ctx.lineWidth = 1;
+    function ln(axis, pos, col, dash) {
+      ctx.strokeStyle = col; ctx.setLineDash(dash); ctx.beginPath();
+      if (axis === 'v') { var x = Math.round(panX + pos * zoom) + .5; ctx.moveTo(x, RULER); ctx.lineTo(x, H); } else { var y = Math.round(panY + pos * zoom) + .5; ctx.moveTo(RULER, y); ctx.lineTo(W, y); }
+      ctx.stroke();
+    }
+    if (show) { data.v.forEach(function (x) { ln('v', x, '#6fd0ff', []); }); data.h.forEach(function (y) { ln('h', y, '#6fd0ff', []); }); }
+    lines.forEach(function (l) { ln(l.axis, l.pos, '#f0a8bb', [5, 4]); });
+    ctx.restore();
+  };
+
+  window.Guides = {
+    data: data, clear: function () { data.v.length = 0; data.h.length = 0; draw(); },
+    set: function (g) { data.v = (g && g.v || []).slice(); data.h = (g && g.h || []).slice(); window.Guides.data = data; draw(); },
+    get: function () { return { v: data.v.slice(), h: data.h.slice() }; },
+    smart: function (v) { if (v !== undefined) { smart = !!v; try { var p = JSON.parse(localStorage.getItem('sitc_prefs') || '{}'); p.smartGuides = smart; localStorage.setItem('sitc_prefs', JSON.stringify(p)); } catch (e) { } } return smart; },
+    visible: function (v) { if (v !== undefined) { show = !!v; try { var p = JSON.parse(localStorage.getItem('sitc_prefs') || '{}'); p.showGuides = show; localStorage.setItem('sitc_prefs', JSON.stringify(p)); } catch (e) { } draw(); } return show; },
+    lines: function () { return lines.slice(); }
+  };
+  /* Guides.set replaces the arrays: keep `data` pointing at the live ones */
+  Object.defineProperty(window.Guides, 'data', { get: function () { return data; } });
+  window.Guides.set = function (g) { data.v.length = 0; data.h.length = 0; (g && g.v || []).forEach(function (x) { data.v.push(x); }); (g && g.h || []).forEach(function (y) { data.h.push(y); }); draw(); };
+})();
+
+</script>
+<script>
+/* v6.16: project library. Projects are kept in this browser (IndexedDB) so you can keep several designs and switch between them.
+   Header "Projects" button (Ctrl+Shift+O): save current, open, rename, duplicate, delete, plus file Save/Open and the auto-save restore.
+   Saved projects (library and .json files) also keep ruler guides, mat size and the project name. */
+(function () {
+  'use strict';
+  if (window.Projects) return;
+  var DB = 'opencut_projects', STORE = 'projects', name = 'Untitled', curId = null;
+
+  function db() {
+    return new Promise(function (res, rej) {
+      if (!window.indexedDB) return rej(new Error('IndexedDB not available'));
+      var r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore(STORE, { keyPath: 'id' }); };
+      r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
+    });
+  }
+  function tx(mode, fn) {
+    return db().then(function (d) { return new Promise(function (res, rej) {
+      var t = d.transaction(STORE, mode), s = t.objectStore(STORE), q = fn(s);
+      t.oncomplete = function () { res(q && q.result); d.close(); }; t.onerror = t.onabort = function () { rej(t.error); d.close(); };
+    }); });
+  }
+  var api = {
+    list: function () { return tx('readonly', function (s) { return s.getAll(); }).then(function (a) { return (a || []).sort(function (x, y) { return y.ts - x.ts; }); }); },
+    get: function (id) { return tx('readonly', function (s) { return s.get(id); }); },
+    put: function (rec) { return tx('readwrite', function (s) { return s.put(rec); }); },
+    del: function (id) { return tx('readwrite', function (s) { return s.delete(id); }); }
+  };
+
+  function serialize() {
+    return { name: name, objects: JSON.parse(snapshotObjects()), matW: matW / 96, matH: matH / 96, nextId: nextId, ts: Date.now(),
+      guides: window.Guides ? window.Guides.get() : { v: [], h: [] } };
+  }
+  function apply(p) {
+    pushUndo();
+    if (!window.__pngMode && p.matW > 0 && p.matH > 0) { matW = p.matW * 96; matH = p.matH * 96; }
+    objects = restoreObjects(JSON.stringify(p.objects || [])); nextId = p.nextId || objects.length + 1;
+    sel = null; selIdx = -1; selIds = [];
+    if (window.Guides) window.Guides.set(p.guides);
+    name = p.name || 'Untitled';
+    refreshLayers(); if (typeof zoomFit === 'function') zoomFit(); draw(); updateBtn();
+  }
+  function thumb() {
+    try {
+      var c = document.createElement('canvas'), w = 120, h = 90, k = Math.min(w / matW, h / matH), g = c.getContext('2d');
+      c.width = w; c.height = h; g.fillStyle = '#e8e8ee'; g.fillRect(0, 0, w, h); g.scale(k, k);
+      g.fillStyle = (typeof matColor !== 'undefined' ? matColor : '#fff'); g.fillRect(0, 0, matW, matH);
+      objects.forEach(function (o) { if (o.hidden) return; g.fillStyle = (o.fill && o.fill !== 'none') ? o.fill : 'rgba(138,28,56,.35)'; g.fillRect(o.x, o.y, Math.max(o.w, 3 / k), Math.max(o.h, 3 / k)); });
+      return c.toDataURL('image/png');
+    } catch (e) { return ''; }
+  }
+  function saveCurrent(asNew) {
+    if (window.__pngMode) { toast('Switch back to the mat to save projects'); return Promise.resolve(); }
+    var rec = serialize(); rec.id = (asNew || !curId) ? 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : curId;
+    rec.thumb = thumb(); curId = rec.id;
+    return api.put(rec).then(function () { toast('Saved "' + rec.name + '" to Projects'); updateBtn(); }, function (e) { toast('Save failed: ' + e.message); });
+  }
+  function openId(id) {
+    return api.get(id).then(function (r) { if (!r) return toast('Project not found'); if (window.__pngMode) return toast('Switch back to the mat to open projects'); apply(r); curId = r.id; updateBtn(); toast('Opened "' + r.name + '"'); },
+      function (e) { toast('Open failed: ' + e.message); });
+  }
+
+  /* file Save / Open now carry guides, mat size and name */
+  saveProject = function () {
+    var p = serialize(), b = new Blob([JSON.stringify(p)], { type: 'application/json' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = (name || 'project').replace(/[^\w\- ]+/g, '_') + '.json'; a.click(); toast('Project saved!');
+  };
+  loadProject = function () {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json';
+    inp.onchange = function () { if (!inp.files[0]) return; var r = new FileReader(); r.onload = function (e) {
+      try { var p = JSON.parse(e.target.result); apply(p); curId = null; toast('Project loaded!'); } catch (err) { toast('Load failed: ' + err.message); }
+    }; r.readAsText(inp.files[0]); }; inp.click();
+  };
+
+  /* ----- dialog ----- */
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function open() {
+    var old = document.getElementById('projDlg'); if (old) old.remove();
+    var ov = document.createElement('div'); ov.id = 'projDlg'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Projects');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:500;backdrop-filter:blur(8px)';
+    ov.innerHTML = '<div style="background:var(--bg3);border:1px solid var(--bdr2);border-radius:16px;padding:24px;max-width:560px;width:94%;position:relative;box-shadow:0 20px 60px rgba(0,0,0,0.8);color:var(--txt)">' +
+      '<button type="button" id="projX" aria-label="Close" style="position:absolute;top:10px;right:16px;background:none;border:none;color:var(--dim);font-size:20px;cursor:pointer">✕</button>' +
+      '<h2 style="margin:0 0 12px;font-size:20px;background:linear-gradient(90deg,var(--portal),var(--acid));-webkit-background-clip:text;-webkit-text-fill-color:transparent">Projects</h2>' +
+      '<div class="opt-row" style="margin-bottom:10px"><label for="projName">Name</label><input id="projName" class="ninput" type="text" style="flex:1;width:auto" maxlength="60" value="' + esc(name) + '">' +
+      '<button type="button" class="hbtn" id="projSave">Save</button><button type="button" class="hbtn" id="projSaveNew" title="Save as a new project">Save as new</button></div>' +
+      '<div id="projList" style="max-height:46vh;overflow-y:auto;display:grid;gap:6px"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" class="hbtn" id="projFileSave">Save to file…</button><button type="button" class="hbtn" id="projFileOpen">Open from file…</button><button type="button" class="hbtn" id="projAuto">Restore auto-save</button>' +
+      '<button type="button" class="hbtn" id="projNew">New project</button></div>' +
+      '<div style="font:10px var(--mono);color:var(--dim);margin-top:10px">Projects are stored in this browser only. Use “Save to file” to back them up or move them.</div></div>';
+    document.body.appendChild(ov);
+    function close() { ov.remove(); document.removeEventListener('keydown', esc2, true); }
+    function esc2(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+    document.addEventListener('keydown', esc2, true);
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+    ov.querySelector('#projX').onclick = close;
+    var nm = ov.querySelector('#projName'); nm.oninput = function () { name = nm.value.trim() || 'Untitled'; updateBtn(); };
+    ov.querySelector('#projSave').onclick = function () { name = nm.value.trim() || 'Untitled'; saveCurrent(false).then(render); };
+    ov.querySelector('#projSaveNew').onclick = function () { name = nm.value.trim() || 'Untitled'; saveCurrent(true).then(render); };
+    ov.querySelector('#projFileSave').onclick = function () { saveProject(); };
+    ov.querySelector('#projFileOpen').onclick = function () { close(); loadProject(); };
+    ov.querySelector('#projNew').onclick = function () { if (window.__pngMode) return toast('Switch back to the mat first'); apply({ name: 'Untitled', objects: [], guides: { v: [], h: [] } }); curId = null; close(); };
+    ov.querySelector('#projAuto').onclick = function () {
+      try { var p = JSON.parse(localStorage.getItem('sitc_autosave') || 'null'); if (!p || !p.objects || !p.objects.length) return toast('No auto-save found');
+        apply(p); curId = null; toast('Auto-save restored (' + new Date(p.ts).toLocaleString() + ')'); close(); } catch (e) { toast('Auto-save unreadable'); }
+    };
+    function render() {
+      var box = ov.querySelector('#projList');
+      api.list().then(function (rows) {
+        if (!rows.length) { box.innerHTML = '<div style="font-size:12px;color:var(--dim);padding:8px">No saved projects yet. Name this one and press Save.</div>'; return; }
+        box.innerHTML = rows.map(function (r) {
+          return '<div class="projRow" data-id="' + r.id + '" style="display:flex;align-items:center;gap:10px;padding:6px;border:1px solid ' + (r.id === curId ? 'var(--portal)' : 'var(--bdr)') + ';border-radius:8px">' +
+            (r.thumb ? '<img alt="" src="' + r.thumb + '" width="60" height="45" style="border-radius:4px;flex:none">' : '<span style="width:60px;flex:none"></span>') +
+            '<div style="flex:1;min-width:0"><div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(r.name) + '</div><div style="font:10px var(--mono);color:var(--dim)">' + (r.objects || []).length + ' objects · ' + new Date(r.ts).toLocaleString() + '</div></div>' +
+            '<button type="button" class="hbtn" data-a="open">Open</button><button type="button" class="hbtn" data-a="dup" title="Duplicate">Copy</button><button type="button" class="hbtn" data-a="del" title="Delete" aria-label="Delete ' + esc(r.name) + '">✕</button></div>';
+        }).join('');
+        [].forEach.call(box.querySelectorAll('button[data-a]'), function (b) { b.onclick = function () {
+          var id = b.closest('.projRow').getAttribute('data-id'), a = b.getAttribute('data-a');
+          if (a === 'open') openId(id).then(close);
+          else if (a === 'dup') api.get(id).then(function (r) { r.id = 'p' + Date.now().toString(36); r.name += ' copy'; r.ts = Date.now(); return api.put(r); }).then(render);
+          else if (a === 'del') { if (confirm('Delete this saved project?')) api.del(id).then(function () { if (id === curId) curId = null; render(); }); }
+        }; });
+      }, function (e) { box.innerHTML = '<div style="font-size:12px;color:var(--dim);padding:8px">Project library unavailable: ' + esc(e.message) + '. File Save/Open still work.</div>'; });
+    }
+    render(); nm.focus();
+  }
+
+  /* ----- header button ----- */
+  var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hbtn'; btn.id = 'btnProjects'; btn.title = 'Project library (Ctrl+Shift+O)';
+  function updateBtn() { btn.textContent = '📁 ' + (name.length > 18 ? name.slice(0, 17) + '…' : name); }
+  updateBtn(); btn.onclick = open;
+  var brand = document.querySelector('.brand'); if (brand && brand.parentNode) brand.parentNode.insertBefore(btn, brand.nextSibling); else document.querySelector('header').appendChild(btn);
+  window.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'O' || e.key === 'o')) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
+  }, true);
+
+  window.Projects = { api: api, open: open, save: saveCurrent, openId: openId, serialize: serialize, apply: apply, name: function (n) { if (n !== undefined) { name = n; updateBtn(); } return name; }, thumb: thumb };
+})();
+
+</script>
+<script>
+/* v6.16: shortcuts and accessibility pass.
+   - Arrow keys nudge the selection (1 px, Shift = 10 px); one undo step per burst of key presses.  U toggles smart guides.
+   - Options in the Keyboard Shortcuts window: high contrast, larger text, reduce motion, smart guides, show guides, clear guides.
+   - Visible keyboard focus, labels on icon-only buttons, dialogs announced as dialogs. Settings are remembered in this browser. */
+(function () {
+  'use strict';
+  if (window.A11y) return;
+  var KEY = 'sitc_a11y', st = { hc: false, big: false, rm: false };
+  try { var s = JSON.parse(localStorage.getItem(KEY) || '{}'); st.hc = !!s.hc; st.big = !!s.big; st.rm = !!s.rm; } catch (e) { }
+  if (!st.rm) { try { st.rm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && localStorage.getItem(KEY) === null; } catch (e) { } }
+  function applyClasses() { var c = document.documentElement.classList; c.toggle('hc', st.hc); c.toggle('big', st.big); c.toggle('rm', st.rm); }
+  function set(k, v) { st[k] = !!v; applyClasses(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { } if (typeof draw === 'function') draw(); }
+  applyClasses();
+
+  /* ----- arrow-key nudge ----- */
+  var lastNudge = 0;
+  function typing(t) { var n = t && t.tagName; return n === 'INPUT' || n === 'TEXTAREA' || n === 'SELECT' || (t && t.isContentEditable); }
+  window.addEventListener('keydown', function (e) {
+    if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || window.__nodeEdit) return;
+    if (document.getElementById('projDlg') || document.getElementById('shortcutsDlg')) return;
+    var k = e.key;
+    if (k === 'u' || k === 'U') { if (e.shiftKey) return; e.preventDefault(); e.stopImmediatePropagation(); if (window.Guides) { var v = !window.Guides.smart(); window.Guides.smart(v); toast('Smart guides ' + (v ? 'on' : 'off')); } return; }
+    var dx = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0, dy = k === 'ArrowUp' ? -1 : k === 'ArrowDown' ? 1 : 0;
+    if (!dx && !dy) return;
+    var list = selectedObjects(); if (!list.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var step = e.shiftKey ? 10 : 1, now = Date.now();
+    if (now - lastNudge > 700) pushUndo(); lastNudge = now;
+    list.forEach(function (o) { translateObj(o, dx * step, dy * step); });
+    if (typeof updateTransform === 'function') updateTransform(); draw();
+  }, true);
+
+  /* ----- labels for icon-only controls ----- */
+  function labelAll() {
+    [].forEach.call(document.querySelectorAll('button, [role=button]'), function (b) {
+      if (b.getAttribute('aria-label')) return;
+      var t = (b.title || '').trim(); if (!t && !(b.textContent || '').trim()) t = b.id || ''; if (t) b.setAttribute('aria-label', t);
+      if (b.classList.contains('tbtn') && b.hasAttribute('aria-pressed') === false) b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false');
+    });
+    var cv = document.getElementById('cvs'); if (cv && !cv.getAttribute('aria-label')) { cv.setAttribute('role', 'application'); cv.setAttribute('aria-label', 'Design canvas. Arrow keys move the selected object; press Shift for larger steps.'); }
+  }
+  function syncPressed() { [].forEach.call(document.querySelectorAll('.tbtn'), function (b) { b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false'); }); }
+  var baseSetTool = setTool; setTool = function () { var r = baseSetTool.apply(this, arguments); syncPressed(); return r; };
+  document.addEventListener('DOMContentLoaded', function () { labelAll(); syncPressed(); });
+  setTimeout(function () { labelAll(); syncPressed(); }, 800);
+  new MutationObserver(function (m) { if (m.some(function (r) { return r.addedNodes.length; })) labelAll(); }).observe(document.body, { childList: true, subtree: true });
+
+  /* ----- settings block inside the Shortcuts window ----- */
+  var baseShow = showShortcuts;
+  showShortcuts = function () {
+    baseShow.apply(this, arguments);
+    var dlg = document.getElementById('shortcutsDlg'); if (!dlg) return;
+    var card = dlg.firstElementChild, G = window.Guides;
+    var box = document.createElement('div'); box.id = 'a11yBox'; box.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px solid var(--bdr);display:grid;gap:6px;font-size:12px';
+    box.innerHTML = '<div style="font:11px var(--mono);color:var(--dim)">ACCESSIBILITY &amp; GUIDES</div>';
+    function row(id, label, val, fn) {
+      var l = document.createElement('label'); l.style.cssText = 'display:flex;gap:8px;align-items:center;cursor:pointer';
+      var c = document.createElement('input'); c.type = 'checkbox'; c.id = id; c.checked = !!val; c.onchange = function () { fn(c.checked); };
+      l.appendChild(c); l.appendChild(document.createTextNode(label)); box.appendChild(l);
+    }
+    row('a11yHc', 'High contrast', st.hc, function (v) { set('hc', v); });
+    row('a11yBig', 'Larger text', st.big, function (v) { set('big', v); });
+    row('a11yRm', 'Reduce motion', st.rm, function (v) { set('rm', v); });
+    if (G) {
+      row('a11ySmart', 'Smart guides (snap to other objects, mat edges and guides)', G.smart(), function (v) { G.smart(v); });
+      row('a11yShowG', 'Show ruler guides', G.visible(), function (v) { G.visible(v); });
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'hbtn'; b.id = 'a11yClearG'; b.textContent = 'Clear all guides'; b.style.justifySelf = 'start'; b.onclick = function () { G.clear(); toast('Guides cleared'); }; box.appendChild(b);
+    }
+    card.appendChild(box);
+    var x = card.querySelector('button'); if (x) { x.setAttribute('aria-label', 'Close'); x.focus(); }
+    function esc(e) { if (e.key === 'Escape') { e.stopPropagation(); dlg.remove(); document.removeEventListener('keydown', esc, true); } }
+    document.addEventListener('keydown', esc, true);
+  };
+  window.A11y = { get: function () { return { hc: st.hc, big: st.big, rm: st.rm }; }, set: set };
 })();
 
 </script>

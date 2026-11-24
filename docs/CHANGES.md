@@ -113,9 +113,27 @@ Text tool, text effects, game, donate dialog, materials list, minimap, webcam/QR
 * `src/boolops.js` + vendored `src/vendor/clipper.js` (clipper-lib 6.4.2): integer geometry (x100), pairwise union/difference/intersection with non-zero fill, `ClipperOffset` (round joins) for Offset and open-butt offset for Line to Outline. Results become `path` objects via `TextPaths.makePathGeometry`. `ShapeWarp.outline/densify` are reused to flatten shapes; rotation is baked in.
 * `tests/v614.browser.test.js` (6 tests).
 
+# v6.17
+* `src/trace.js` (`window.ImageTrace`): renders the selected image (rotation included) to at most ~1200 px, then Outline (alpha mask, or `MaskOps.subjectMask` when opaque), Black & white (luminance threshold, optional invert) or Colours (k-means with farthest-first start on a 30k-pixel sample, colours ordered by area; stacked layers use "cluster rank >= i" masks so no gaps). Loops via `MaskOps.maskToPaths` (Detail maps to simplification epsilon, Remove specks to minimum area, Chaikin smoothing is skipped for loops touching the picture edge so its corners stay square). Result = path objects in one group inserted above the picture; the picture gets `hidden`; one `pushUndo`. Refuses above 6000 contours.
+* `src/repeat.js` (`window.Repeat`): `cloneList` copies per grid cell with new ids/gids, `translateObj`; Fill mat uses the selection's top-left. `src/autoarrange.js` (`window.AutoArrange`): shelf packing of `Arrange.units()` sorted by height, width and area (best of three), margin = max(gap, 0.05 in).
+* `src/core-engine.js`: `window.__unit` {name,k,dec,lock} and `tfFmt()`; `updateTransform`/`applyTransformInput` use it and honour the lock via `window.__tfLast` (the field just edited decides). `src/size-units.js` adds the row and remembers `unit`/`lock` in `sitc_prefs`.
+* `src/text-on-path.js` (`window.TextOnPath`): `FontLib.outlineText` of the text with rotation/curve/warp cleared, contours densified to 1.5 px, each point mapped to arc length (point x minus the text's centre) and offset along the normal by its height above the baseline; closed shapes are oriented clockwise (Outside) or counter-clockwise (Inside) and anchored at their top/bottom point; open paths read left to right and extend straight past their ends.
+* `tests/v617.browser.test.js` (6 tests).
+
+# v6.16
+* `src/guides.js`: `window.Guides` ({v,h} in mat px). Capture-phase mouse handlers on `#cvs` create/move/delete guides from the 22 px ruler bands; `doDrag` is wrapped to snap the dragged selection's L/C/R and T/M/B lines to unselected objects, mat edges/centre and guides (threshold 6/zoom) by adjusting the pointer and disabling grid snap for that move; `draw` is wrapped for the overlay; `endDrag` clears snap lines. Preference keys in `sitc_prefs`.
+* `src/projects.js`: IndexedDB `opencut_projects`/`projects` {id,name,ts,objects,matW,matH,nextId,guides,thumb}; header `#btnProjects`; `saveProject/loadProject` replaced to include guides, mat size and name; refuses in PNG mode.
+* `src/a11y.js`: capture-phase arrow nudge (`translateObj`, one `pushUndo` per 700 ms burst), U key, `html.hc/big/rm` classes (`sitc_a11y`), aria labels and `aria-pressed` on tool buttons, options block appended by wrapping `showShortcuts`.
+* Patch step 10v: extra shortcut entries, `role=status` on toasts, `#shortcutsDlg` dialog markup. theme.css: focus ring, high contrast, larger text, reduced motion.
+* `tests/v616.browser.test.js` (6 tests).
+
 # v6.15
 * Colours: patch step 10t + `src/theme.css` + one-time edits in `src/*.js`/`tools/logo.svg`. Accent `#d9506f` (`--portal`), light `#f0a8bb` (`--acid`), fill default `#9c2342`, button/selected gradient `--maroon2 #b3304f` to `--maroon #8a1c38` with white text.
 * `src/pen.js`: Pen tool (`window.__toolHandlers.pen`, key N, `TOOLS` entry from patch step 10u) and node editing. Data: `o.pen = [{c, n:[{x,y,ix,iy,ox,oy,sm}]}]` in the same frame as `o.contours`; every edit calls `rebuild()` which re-flattens the beziers, recomputes x/y/w/h/bw/bh and the contours. Entering node mode converts the shape in place (`convertInPlace`, rotation baked, warp source dropped).
 * Patch step 10u also: open-path hit-testing by distance, selection box suppressed while `window.__nodeEdit`, `N` in the shortcut list. `transform-handles.js` ignores the selection while editing points.
 * `src/arrange.js`: Arrange panel (align to each other, distribute, groups as units).
 * `tests/v615.browser.test.js` (6 tests).
+
+# v6.18
+* Visual polish only: a `v6.18` block at the end of `src/theme.css` (new `--panel/--card/--field/--line` variables, `--dim` brightened, panel headings sentence-case with a `::before` marker, count badges for `#objCount`/`#swCount`, inline uppercase sub-headings overridden with an attribute selector, `#lpanel` overridden with `!important` because `layers-panel.js` injects its style later). No JS, HTML structure, ids or layout changed.
+* `tests/v618.browser.test.js` (2 tests). `tests/v65.browser.test.js` theme test now pins the v6.18 workspace and panel colours.

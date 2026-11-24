@@ -278,6 +278,11 @@ rep("    if(o.type==='line'){if(distToSeg(px,py,o.x1,o.y1,o.x2,o.y2)<=Math.max((
       if(_hit)return i;continue;}""")
 rep("['B','Bucket (fill with colour or swatch)'],","['N','Pen tool (points and curves; double-click a shape to edit its points)'],['B','Bucket (fill with colour or swatch)'],")
 
+# 10v. v6.16: fuller shortcut list, toast announced to screen readers, shortcuts dialog is a labelled dialog
+rep("['Dbl-Click Text','Edit Text'],","['Arrows','Nudge selection 1 px (Shift = 10 px)'],['Drag from ruler','Pull out a guide (drop it back on the ruler to remove)'],['U','Smart guides on/off'],['Ctrl+Shift+O','Project library'],['Alt+Click point','Pen: toggle smooth/corner point'],['Dbl-Click Text','Edit Text'],")
+rep("var t=document.createElement('div');t.className='toast';t.textContent=msg;","var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');t.textContent=msg;")
+rep("overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:500;backdrop-filter:blur(8px)';","overlay.id='shortcutsDlg';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Keyboard shortcuts');overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:500;backdrop-filter:blur(8px)';")
+
 # 11. machine layer markers + title
 rep('</script>\n</body>', '</script>\n<!--@@MACHINE@@-->\n</body>')
 rep('<title>Stick-it-too-Cricut — RICKET MAKER C-137</title>', '<title>OpenCut DSA</title>')

@@ -88,6 +88,18 @@ See "What would unblock real cutting" in `RESEARCH.md`: capture the official sof
 * Subtract always subtracts from the lowest selected shape; Slice needs exactly two shapes. Open lines and images cannot be combined (convert a line with Line to Outline first).
 * Rotated shapes scale uniformly when scaled together with other objects.
 
+## v6.17 additions
+* Image Trace is an approximation of a picture, not a pixel-perfect copy: Colours mode quantises, so gradients and photos become bands; large or very detailed pictures are limited to about 6000 contours (lower Detail or Colours, raise Remove specks). Traced pictures are read at no more than about 1200 px on their long side. Stacked colour layers overlap each other (fine for printing, wasteful for multi-colour vinyl; untick Stack for exclusive pieces in a later build).
+* Text on Path turns the text into shapes: it can no longer be edited as text (Undo restores it). Letters are not re-spaced for tight curves, so inside a small circle they crowd together. Side has no effect on open lines/paths (text always sits on top, reading left to right). Rotated shapes are followed in their rotated place. For a path with several contours only the longest is used.
+* Auto-arrange is a simple row packer: it does not rotate objects or nest shapes into each other's gaps, and it uses each object's bounding box. Repeat copies the whole selection as one block.
+* Units only change what the Transform fields show and accept; the status bar, rulers and Print window still use inches.
+
+## v6.16 additions
+* Smart snapping moves whole selections by their bounding box only (not individual points) and ignores hidden objects; rotated shapes use their rotated bounds. Guides are not snapped to the grid.
+* The project library lives in this browser's IndexedDB: clearing site data or using a private window removes it, and it is not shared between browsers or computers. Use Save to file for backups. Thumbnails are simple bounding-box previews.
+* Opening a project does not change the PNG/Mat mode and is refused while a PNG document tab is active.
+* High contrast / larger text are simple theme overrides, not a full audit; the canvas itself is not screen-reader readable (it is a drawing surface).
+
 ## v6.15 additions
 * Node editing keeps one level of detail: traced or wand paths turn into corner points on every outline vertex, so they can have hundreds of points. Text must be converted to shapes first (Fonts window / Convert Text to Shapes) before its points can be edited.
 * Entering point editing on a rotated shape bakes the rotation into the points (the Rot field then reads 0), and on a warped shape it bakes the warp (the None option no longer restores the original).

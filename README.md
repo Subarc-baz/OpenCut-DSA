@@ -1,4 +1,4 @@
-# OpenCut DSA v6.15
+# OpenCut DSA v6.18
 
 A replacement for Cricut Design Space. Read below
 
@@ -9,6 +9,26 @@ v6 cannot cut on a real Maker 3 or any other cricut atm. No public, verified pro
 
 I AM WORKING ON MAKING THIS WORK, BUT CRICUT IS A SH1T COMPANY AND ENCRYPTS ITS USB AND BLUTOOTH PROTOCOLS SO ITS BEEN DIFFICULT
 
+
+## New in v6.18
+* **Softer, more modern look. Nothing was moved or removed.** Same layout, same buttons, same features. The dark theme is now a calmer graphite with rounded corners, softer shadows and flatter buttons, and the maroon accent is unchanged. The brand name is plain white, and the glowing lines and gradients on the header and status bar are gone.
+* **Right-hand panels are easier to read.** Panel titles (Tool Options, Transform, Layers, Shape Warp, Combine, Swatch Library...) are now in normal capitals with a small maroon marker instead of spaced-out capitals, the small sub-headings (Group, Align to Mat) are plain too, the grey labels (Fill, Stroke, Opacity, X, Y...) are brighter, rows have more room, and counts such as the number of layers sit in a small badge. The X, Y, W and H fields no longer cut off their numbers.
+* Dialogs, toasts, the Layers box, the Cut Dashboard cards and the Serial Console got the same treatment.
+* `tests/v618.browser.test.js` (2 tests); one older colour test was updated to the new colours.
+
+## New in v6.17
+* **Image Trace.** Select a picture and the **Image Trace** panel appears above Layers. Modes: *Outline* (one cut line around the picture, from its transparency or its plain background colour), *Black & white* (one shape from the dark areas, with a Threshold slider and an option to trace the light areas instead) and *Colours* (2 to 12 colour shapes, stacked so there are no gaps between colours). Detail, Remove specks and Smooth corners control how clean the result is; the picture is hidden afterwards (untick "Hide the picture" to keep it) and one Undo brings everything back. The results are ordinary path objects in one group, so Warp, Combine, Offset, Print and export all work on them. A picture with a plain white background gets a white base layer in Colours mode; delete it if you don't want it.
+* **Repeat.** A **Repeat** panel (any selection) makes a grid of copies: Columns, Rows and Gap X / Gap Y, or **Fill mat** to fill the mat to the right and down from where the selection is. Groups are copied as groups. One Undo removes all the copies.
+* **Auto-arrange.** In the Arrange panel (two or more objects selected), **Pack onto the mat** with a Gap packs the selection tightly in rows (groups move as one piece). Anything too big for the mat stays where it was and you are told. One Undo.
+* **Exact size and units.** Under X/Y/W/H in the Transform panel there is a **Units** drop-down (in, mm, cm, px) and **Keep proportions**. Everything you type is in the chosen unit (the Repeat and Auto-arrange gaps too), and your choice is remembered in this browser. Nothing else changed: the mat, rulers and saved projects still use inches/pixels internally.
+* **Text on Path.** Select one text and one shape (circle, rectangle, star, polygon, line or path); the **Text on Path** panel appears. Side: Outside or Inside (closed shapes), Position slider, then **Put text on shape**. The text is centred at the top (Outside) or bottom (Inside) of a closed shape, or the middle of a line, and becomes shapes, so set the wording and font first. Undo brings the editable text back.
+* Still to come: multi-mat and cut order (then Attach), Print Then Cut calibration marks. Real cutting and Flatten are still not implemented.
+
+## New in v6.16
+* **Guides and smart snapping.** Drag down from the top ruler for a horizontal guide, or out from the left ruler for a vertical one. Drag a guide to move it; drop it back on its ruler (or double-click it) to remove it. While you drag objects they snap their left/centre/right and top/middle/bottom to other objects, the mat edges and centre, and your guides (6 screen pixels), with a dashed rose line shown. **U** turns smart guides on/off. Grid snap still works as before; when a smart snap applies it takes priority for that move.
+* **Project library.** A **Projects** button next to the OpenCut DSA name (also **Ctrl+Shift+O**) opens a list of designs saved in this browser: Save, Save as new, Open, Copy, Delete, rename by editing the name, plus Save to file / Open from file, Restore auto-save and New project. Saved projects and project files now also keep your guides, mat size and project name. Projects live in the browser's own storage only, so use Save to file to back them up.
+* **Shortcuts and accessibility.** Arrow keys nudge the selection 1 px (**Shift** = 10 px; a burst of presses is one Undo step). The Keyboard Shortcuts window lists the new keys and has options for **High contrast**, **Larger text** and **Reduce motion** (remembered in this browser), plus Smart guides, Show guides and Clear all guides. Keyboard focus is now clearly outlined, icon-only buttons have labels, toasts are announced to screen readers and dialogs close with Esc.
+* Still to come: image trace, multi-mat and cut order (then Attach), Print Then Cut calibration marks. Real cutting and Flatten are still not implemented.
 
 ## New in v6.15
 * **New colour: maroon.** The bright magenta is gone. Buttons and the selected tool use a maroon gradient with white text/icons; text accents, outlines and handles use a lighter rose-maroon so they stay readable on the dark panels. The logo and the OpenCut DSA name keep their gradient (maroon-rose to light rose to silver). New shapes now start maroon (new text is still black).
@@ -147,7 +167,7 @@ I AM WORKING ON MAKING THIS WORK, BUT CRICUT IS A SH1T COMPANY AND ENCRYPTS ITS 
 ```
 npm install                       # installs Playwright (dev only)
 npx playwright install chromium   # or set CHROMIUM=/path/to/chrome
-npm test                          # 179 tests: unit 22 + 17 + 12, real-browser 20 + 20 + 2 + 4 + 22 + 7 + 8 + 5 + 4 + 3 + 3 + 5 + 7 + 6 + 6 + 6
+npm test                          # 191 tests: unit 22 + 17 + 12, real-browser 20 + 20 + 2 + 4 + 22 + 7 + 8 + 5 + 4 + 3 + 3 + 5 + 7 + 6 + 6 + 6 + 6 + 6
 # font tests need DejaVu fonts or FONT_TTF / FONT_BOLD_TTF=/path/to.ttf
 npm run build                     # rebuilds index.html from src/
 ```
@@ -172,6 +192,14 @@ src/mat-ui.js         Mat colour picker
 src/shape-warp.js     Shape Warp panel (v6.12)
 src/header-layout.js  header: palette beside PNG/Mat, stacked Undo/Redo and PNG/Mat (v6.12/v6.13)
 src/transform-handles.js  line thickness handles, rotation handle and Rot field (v6.13/v6.14)
+src/trace.js          Image Trace (v6.17)
+src/repeat.js         Repeat panel (v6.17)
+src/autoarrange.js    Auto-arrange (in the Arrange panel, v6.17)
+src/size-units.js     units and Keep proportions for the Transform fields (v6.17)
+src/text-on-path.js   Text on Path panel (v6.17)
+src/guides.js         ruler guides and smart snapping (v6.16)
+src/projects.js       project library (IndexedDB) and project file format (v6.16)
+src/a11y.js           arrow-key nudge, accessibility options and labels (v6.16)
 src/pen.js            Pen tool and node editing (v6.15)
 src/arrange.js        Arrange panel: align to each other, space evenly (v6.15)
 src/boolops.js        Combine panel: Weld, Subtract, Intersect, Slice, Offset, Line to Outline (v6.14)
