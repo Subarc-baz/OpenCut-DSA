@@ -100,8 +100,9 @@
     ov.querySelector('#projFileOpen').onclick = function () { close(); loadProject(); };
     ov.querySelector('#projNew').onclick = function () { if (window.__pngMode) return toast('Switch back to the mat first'); apply({ name: 'Untitled', objects: [], guides: { v: [], h: [] } }); curId = null; close(); };
     ov.querySelector('#projAuto').onclick = function () {
-      try { var p = JSON.parse(localStorage.getItem('sitc_autosave') || 'null'); if (!p || !p.objects || !p.objects.length) return toast('No auto-save found');
-        apply(p); curId = null; toast('Auto-save restored (' + new Date(p.ts).toLocaleString() + ')'); close(); } catch (e) { toast('Auto-save unreadable'); }
+      var rd = window.__autoSave ? window.__autoSave.read() : Promise.resolve(JSON.parse(localStorage.getItem('sitc_autosave') || 'null'));
+      rd.then(function (p) { if (!p || !p.objects || !p.objects.length) return toast('No auto-save found');
+        apply(p); curId = null; toast('Auto-save restored (' + new Date(p.ts).toLocaleString() + ')'); close(); }, function () { toast('Auto-save unreadable'); });
     };
     function render() {
       var box = ov.querySelector('#projList');

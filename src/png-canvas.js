@@ -15,6 +15,7 @@
     if (!chk) { var k = document.createElement('canvas'); k.width = k.height = 32; var x = k.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 32, 32); x.fillStyle = '#d4d8e4'; x.fillRect(0, 0, 16, 16); x.fillRect(16, 16, 16, 16); chk = c.createPattern(k, 'repeat'); }
     c.fillStyle = chk; c.fillRect(0, 0, matW, matH);
   };
+  window.__parkedDocs = function () { return docs.filter(function (d) { return d.parked; }).map(function (d) { return { objects: d.parked.objects, undo: d.parked.undo, redo: d.parked.redo }; }); };
   function park() { return { objects: objects, matW: matW, matH: matH, undo: undoStack, redo: redoStack, zoom: zoom, panX: panX, panY: panY }; }
   function unpark(d) { objects = d.objects; matW = d.matW; matH = d.matH; undoStack = d.undo; redoStack = d.redo; }
   function activate(i) {

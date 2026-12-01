@@ -100,7 +100,7 @@ test('fonts: "Add font folder" loads .ttf files from a folder (like C:\\Windows\
 });
 
 /* ---------------- theme ---------------- */
-test('theme: workspace and toolbar are mid-tone, readable icons; right-hand panel uses the v6.18 soft dark colours; features intact', async () => {
+test('theme: workspace and toolbar are mid-tone, readable icons; right-hand panel uses the v6.19 soft dark colours; features intact', async () => {
   const p = await open();
   const th = await p.evaluate(() => { const cs = (s) => getComputedStyle(document.querySelector(s)); return { ws: cs('.workspace').backgroundImage, tb: cs('.ftoolbar').backgroundColor, icon: cs('.tbtn[data-tool="rect"]').color, rp: cs('.rpanel').backgroundColor, rail: cs('.tab-rail').backgroundColor, vt: cs('.vtab[data-t="cut"]').color }; });
   assert.match(th.ws, /rgb\(58, 59, 71\)/); assert.equal(th.rp, 'rgb(29, 30, 38)'); assert.equal(th.icon, 'rgb(236, 238, 245)'); assert.equal(th.vt, 'rgb(236, 238, 245)');

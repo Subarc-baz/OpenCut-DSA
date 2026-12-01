@@ -84,7 +84,7 @@ test('project file round-trip keeps guides, mat size and name; autosave restore 
   await p.evaluate(() => { Guides.clear(); objects.length = 0; Projects.name('x'); });
   await p.evaluate(j => Projects.apply(j), j); assert.equal(await p.evaluate(() => objects.length), 1); assert.deepEqual(await p.evaluate(() => Guides.get()), { v: [111], h: [] }); assert.equal(await p.evaluate(() => Projects.name()), 'Round trip');
   await p.evaluate(() => localStorage.setItem('sitc_autosave', JSON.stringify({ objects: JSON.parse(snapshotObjects()).concat([]), nextId: nextId, ts: Date.now() })));
-  await p.evaluate(() => { objects.length = 0; draw(); }); await p.click('#btnProjects'); await p.click('#projAuto'); assert.equal(await p.evaluate(() => objects.length), 1, 'auto-save restored the stored object');
+  await p.evaluate(() => { objects.length = 0; draw(); }); await p.click('#btnProjects'); await p.click('#projAuto'); await p.waitForFunction(() => objects.length === 1, null, { timeout: 5000 }); assert.equal(await p.evaluate(() => objects.length), 1, 'auto-save restored the stored object');
   assert.deepEqual(p.errs, []); await p.ctx.close();
 });
 

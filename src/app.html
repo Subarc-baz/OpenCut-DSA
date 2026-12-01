@@ -674,9 +674,9 @@ function drawRulers(){
   ctx.fillStyle='#2b3550';ctx.fillRect(0,0,22,22);
 }
 
-function pushUndo(){undoStack.push(snapshotObjects());if(undoStack.length>80)undoStack.shift();redoStack=[];}
-function undo(){if(!undoStack.length)return;redoStack.push(snapshotObjects());objects=restoreObjects(undoStack.pop());sel=null;selIdx=-1;selIds=[];refreshLayers();draw();}
-function redo(){if(!redoStack.length)return;undoStack.push(snapshotObjects());objects=restoreObjects(redoStack.pop());sel=null;selIdx=-1;selIds=[];refreshLayers();draw();}
+function pushUndo(){pushSnap(snapshotUndo());}
+function undo(){if(!undoStack.length)return;redoStack.push(snapshotUndo());objects=restoreObjects(undoStack.pop());histTrim();sel=null;selIdx=-1;selIds=[];refreshLayers();draw();}
+function redo(){if(!redoStack.length)return;undoStack.push(snapshotUndo());objects=restoreObjects(redoStack.pop());histTrim();sel=null;selIdx=-1;selIds=[];refreshLayers();draw();}
 
 function refreshLayers(){
   var el=document.getElementById('layerList');
@@ -1012,31 +1012,9 @@ document.addEventListener('paste',function(e){
   }
 });
 
-// === AUTO-SAVE ===
-var autoSaveTimer=null;
-function startAutoSave(){
-  autoSaveTimer=setInterval(function(){
-    try{
-      if(window.__pngMode)return;
-      var data=JSON.stringify({objects:JSON.parse(snapshotObjects()),nextId:nextId,ts:Date.now()});
-      localStorage.setItem('sitc_autosave',data);
-    }catch(e){}
-  },30000); // every 30 seconds
-}
-function loadAutoSave(){
-  try{
-    var data=localStorage.getItem('sitc_autosave');
-    if(data){
-      var p=JSON.parse(data);
-      if(p.objects&&p.objects.length>0){
-        if(confirm('Restore auto-saved project? ('+p.objects.length+' objects from '+new Date(p.ts).toLocaleString()+')')){
-          objects=restoreObjects(JSON.stringify(p.objects));nextId=p.nextId||objects.length+1;
-          refreshLayers();draw();toast('Auto-save restored!');
-        }
-      }
-    }
-  }catch(e){}
-}
+// === AUTO-SAVE (v6.19: the work is done by src/autosave.js: IndexedDB, only when something changed, and failures are reported) ===
+function startAutoSave(){if(window.__autoSave)window.__autoSave.start();}
+function loadAutoSave(){if(window.__autoSave)window.__autoSave.load();}
 setTimeout(function(){loadAutoSave();startAutoSave();},500);
 
 // === EYEDROPPER TOOL ===

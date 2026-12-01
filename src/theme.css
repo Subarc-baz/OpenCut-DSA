@@ -39,7 +39,7 @@ html.big .hbtn,html.big .ninput,html.big label,html.big select,html.big input{fo
 html.rm *,html.rm *::before,html.rm *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}
 
-/* ===== v6.18 soft modern dark look (visual polish only: no layout or feature changes) ===== */
+/* ===== v6.19 soft modern dark look (visual polish only: no layout or feature changes) ===== */
 :root {
   --ws1:#3a3b47; --ws2:#2a2b34; --chrome:#22232b; --chrome2:#2d2e38; --chrome-line:#3d3e4b;
   --panel:#1d1e26; --card:#262731; --field:#15161c; --line:#33343f; --line2:#444557;

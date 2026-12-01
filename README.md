@@ -1,4 +1,4 @@
-# OpenCut DSA v6.18
+# OpenCut DSA v6.19
 
 A replacement for Cricut Design Space. Read below
 
@@ -10,11 +10,12 @@ v6 cannot cut on a real Maker 3 or any other cricut atm. No public, verified pro
 I AM WORKING ON MAKING THIS WORK, BUT CRICUT IS A SH1T COMPANY AND ENCRYPTS ITS USB AND BLUTOOTH PROTOCOLS SO ITS BEEN DIFFICULT
 
 
-## New in v6.18
+## New in v6.19
 * **Softer, more modern look. Nothing was moved or removed.** Same layout, same buttons, same features. The dark theme is now a calmer graphite with rounded corners, softer shadows and flatter buttons, and the maroon accent is unchanged. The brand name is plain white, and the glowing lines and gradients on the header and status bar are gone.
 * **Right-hand panels are easier to read.** Panel titles (Tool Options, Transform, Layers, Shape Warp, Combine, Swatch Library...) are now in normal capitals with a small maroon marker instead of spaced-out capitals, the small sub-headings (Group, Align to Mat) are plain too, the grey labels (Fill, Stroke, Opacity, X, Y...) are brighter, rows have more room, and counts such as the number of layers sit in a small badge. The X, Y, W and H fields no longer cut off their numbers.
+* **Fix: auto-save and undo no longer break with large photos** (from a GitHub issue). Before, every Undo step stored a full copy of every picture, so one 4 MB photo cost about 5 MB per step (80 steps kept), and auto-save tried to put the whole design in the browser's ~5 MB localStorage, failed on the first try and never said so. Now: the pixels of a picture are kept once and Undo steps only point to them (30 edits of a 7.5 MB photo went from about 227 MB of history to a few KB); history is also limited by total size, not only by 80 steps; auto-save writes to IndexedDB (much larger), only when something changed, every 30 seconds and when you switch tabs; and if a write ever fails you get a message once ("Auto-save is NOT working ... use Projects > Save to file"), and another when it works again. Auto-saves made by earlier versions are still found. Saving to a file and the Projects library still store the real pixels.
 * Dialogs, toasts, the Layers box, the Cut Dashboard cards and the Serial Console got the same treatment.
-* `tests/v618.browser.test.js` (2 tests); one older colour test was updated to the new colours.
+* `tests/v619.browser.test.js` (7 tests); one older colour test was updated to the new colours.
 
 ## New in v6.17
 * **Image Trace.** Select a picture and the **Image Trace** panel appears above Layers. Modes: *Outline* (one cut line around the picture, from its transparency or its plain background colour), *Black & white* (one shape from the dark areas, with a Threshold slider and an option to trace the light areas instead) and *Colours* (2 to 12 colour shapes, stacked so there are no gaps between colours). Detail, Remove specks and Smooth corners control how clean the result is; the picture is hidden afterwards (untick "Hide the picture" to keep it) and one Undo brings everything back. The results are ordinary path objects in one group, so Warp, Combine, Offset, Print and export all work on them. A picture with a plain white background gets a white base layer in Colours mode; delete it if you don't want it.
@@ -197,6 +198,7 @@ src/repeat.js         Repeat panel (v6.17)
 src/autoarrange.js    Auto-arrange (in the Arrange panel, v6.17)
 src/size-units.js     units and Keep proportions for the Transform fields (v6.17)
 src/text-on-path.js   Text on Path panel (v6.17)
+src/autosave.js       Auto-save to IndexedDB with failure messages (v6.19)
 src/guides.js         ruler guides and smart snapping (v6.16)
 src/projects.js       project library (IndexedDB) and project file format (v6.16)
 src/a11y.js           arrow-key nudge, accessibility options and labels (v6.16)

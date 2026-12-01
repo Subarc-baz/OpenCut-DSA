@@ -60,8 +60,8 @@
   };
 
   /* ----- interaction ----- */
-  function begin(e, o, kind, extra) { e.stopImmediatePropagation(); e.preventDefault(); op = Object.assign({ kind: kind, o: o, snap: snapshotObjects(), moved: false }, extra || {}); }
-  function commit() { if (op && !op.moved) { undoStack.push(op.snap); if (undoStack.length > 80) undoStack.shift(); redoStack = []; op.moved = true; } }
+  function begin(e, o, kind, extra) { e.stopImmediatePropagation(); e.preventDefault(); op = Object.assign({ kind: kind, o: o, snap: snapshotUndo(), moved: false }, extra || {}); }
+  function commit() { if (op && !op.moved) { pushSnap(op.snap); op.moved = true; } }
 
   cv.addEventListener('mousedown', function (e) {
     if (e.button !== 0 || e.altKey || (typeof tool !== 'undefined' && tool !== 'select')) return;

@@ -17,9 +17,44 @@ var _imgCache={};
 
 /* ---------- snapshots (undo / save / autosave / clipboard) ---------- */
 function _noImg(k,v){return k==='img'?undefined:v;}
+/* v6.19: pixels are kept ONCE. Undo/redo snapshots (snapshotUndo) carry a short key for every big data: string (a picture's pixels);
+   the key -> pixels table is _imgStore. snapshotObjects() still writes the real pixels: it is for saving to disk / auto-save / projects. */
+var _imgStore={},_imgKeyOf=new Map(),_imgN=0,_histTrims=0;
+var HIST_MAX_N=80,HIST_MAX_CHARS=40e6;   /* history is bounded by entries AND by total characters */
+function _isBigData(v){return typeof v==='string'&&v.length>2048&&v.lastIndexOf('data:',0)===0;}
+function _internSrc(v){var k=_imgKeyOf.get(v);if(k===undefined){k='\u0001img:'+(++_imgN);_imgKeyOf.set(v,k);_imgStore[k]=v;}return k;}
+function _undoRep(k,v){if(k==='img')return undefined;return _isBigData(v)?_internSrc(v):v;}
+function _reviveRep(k,v){
+  if(typeof v!=='string')return v;
+  if(v.charCodeAt(0)===1&&v.lastIndexOf('\u0001img:',0)===0)return _imgStore[v]!==undefined?_imgStore[v]:v;
+  if(_isBigData(v))return _imgStore[_internSrc(v)];   /* one shared copy of the pixels for every object that uses them */
+  return v;
+}
+function snapshotUndo(){return JSON.stringify(objects,_undoRep);}
+function histChars(list){var n=0;for(var i=0;i<list.length;i++)n+=list[i].length;return n;}
+function histTrim(){
+  var tot=histChars(undoStack)+histChars(redoStack);
+  while(undoStack.length>HIST_MAX_N||(tot>HIST_MAX_CHARS&&undoStack.length>1)){tot-=undoStack.shift().length;}
+  while(tot>HIST_MAX_CHARS&&redoStack.length>0){tot-=redoStack.shift().length;}
+  if((++_histTrims)%20===0)gcImages();
+}
+function pushSnap(snap){undoStack.push(snap);redoStack=[];histTrim();}
+/* forget pixels that no snapshot, no object and no parked PNG canvas refers to any more */
+function gcImages(){
+  try{
+    var used={},re=/\\u0001img:(\d+)/g;   /* in snapshot text the key is written as the 6 characters \u0001 */
+    function scan(str){var m;if(!str)return;re.lastIndex=0;while((m=re.exec(str)))used['\u0001img:'+m[1]]=1;}
+    function scanDoc(objs,u,r){scan(JSON.stringify(objs,_undoRep));(u||[]).forEach(scan);(r||[]).forEach(scan);}
+    scanDoc(objects,undoStack,redoStack);
+    if(window.__parkedDocs)window.__parkedDocs().forEach(function(d){scanDoc(d.objects,d.undo,d.redo);});
+    if(typeof dragSnap==='string')scan(dragSnap);
+    Object.keys(_imgStore).forEach(function(k){if(!used[k]){_imgKeyOf.delete(_imgStore[k]);delete _imgStore[k];}});
+    Object.keys(_imgCache).forEach(function(k){if(_isBigData(k)&&!_imgKeyOf.has(k))delete _imgCache[k];});
+  }catch(e){}
+}
 function snapshotObjects(){return JSON.stringify(objects,_noImg);}
 function restoreObjects(json){
-  var arr=JSON.parse(json);
+  var arr=json.indexOf('data:')>=0||json.indexOf('\\u0001img:')>=0?JSON.parse(json,_reviveRep):JSON.parse(json);
   arr.forEach(function(o){
     if(o.type==='image'&&o.src){
       var im=_imgCache[o.src];
@@ -29,7 +64,7 @@ function restoreObjects(json){
   });
   return arr;
 }
-function cloneList(list){return restoreObjects(JSON.stringify(list,_noImg));}
+function cloneList(list){return restoreObjects(JSON.stringify(list,_undoRep));}
 
 /* ---------- geometry helpers ---------- */
 /* ---------- v6.13: rotation of images and text (o.rot, degrees, about the centre of the unrotated box) ---------- */
@@ -222,14 +257,14 @@ function beginObjectDrag(hit,pt,e){
   else{selIdx=hit;sel=ho;updateTransform();refreshLayers();draw();}
   if(ho.locked)return;
   dragging=true;dragMoved=false;dragHit=hit;
-  dragStartPt={x:pt.x,y:pt.y};dragAnchor={x:ho.x,y:ho.y};dragSnap=snapshotObjects();
+  dragStartPt={x:pt.x,y:pt.y};dragAnchor={x:ho.x,y:ho.y};dragSnap=snapshotUndo();
 }
 function doDrag(pt){
   if(!dragMoved){
     /* ignore sub-3px jitter so a plain click never moves or dirties the document */
     if(Math.hypot(pt.x-dragStartPt.x,pt.y-dragStartPt.y)*zoom<3)return;
     dragMoved=true;
-    undoStack.push(dragSnap);if(undoStack.length>80)undoStack.shift();redoStack=[];
+    pushSnap(dragSnap);
   }
   var dx=snap(dragAnchor.x+(pt.x-dragStartPt.x))-sel.x,dy=snap(dragAnchor.y+(pt.y-dragStartPt.y))-sel.y;
   if(dx||dy){
@@ -262,7 +297,7 @@ function tryBeginResize(pt){
   var b=selectionBounds();
   var list=selectedObjects().filter(function(o){return !o.locked;});
   var opp=[[b.x+b.w,b.y+b.h],[b.x,b.y+b.h],[b.x+b.w,b.y],[b.x,b.y]][h];
-  resizeOp={h:h,anchor:opp,b:b,moved:false,snapshot:snapshotObjects(),
+  resizeOp={h:h,anchor:opp,b:b,moved:false,snapshot:snapshotUndo(),
     orig:list.map(function(o){return{o:o,c:Object.assign({},o)};})};
   return true;
 }
@@ -276,7 +311,7 @@ function doResize(pt,e){
   if(b.h>1)sy=Math.max(sy,4/b.h);
   if(!ro.moved){
     if(Math.abs(sx-1)<1e-3&&Math.abs(sy-1)<1e-3)return;
-    ro.moved=true;undoStack.push(ro.snapshot);if(undoStack.length>80)undoStack.shift();redoStack=[];
+    ro.moved=true;pushSnap(ro.snapshot);
   }
   ro.orig.forEach(function(r){scaleObj(r.o,r.c,sx,sy,ro.anchor[0],ro.anchor[1]);});
   updateTransform();draw();

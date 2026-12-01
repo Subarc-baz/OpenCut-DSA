@@ -17,6 +17,7 @@
 * Radius-based shapes (star, polygon) scale uniformly even when a group is stretched non-uniformly.
 * Groups are flat; grouping two groups merges them into one.
 * Resizing does not scale stroke width.
+* Undo history is limited to 80 steps and about 40 million characters of snapshot text (whichever comes first); a design with very many objects may keep fewer steps. Pictures are kept once, but the browser still holds each decoded picture in memory, so a design with many very large photos can still be heavy. Auto-save needs IndexedDB (or localStorage as a fallback); in a private window it may be unavailable, and then you are told once.
 * `draw()` is not frame-throttled (unchanged from v4); very large designs may redraw slowly.
 * The v4 wrapper chain around `onDown/onMove/onUp/draw` was kept for safety; it works but is fragile to extend.
 * The built-in Maker 3 mat is 12×12 in (as in v4); the 12×24 mat is not offered.

@@ -372,9 +372,44 @@ var _imgCache={};
 
 /* ---------- snapshots (undo / save / autosave / clipboard) ---------- */
 function _noImg(k,v){return k==='img'?undefined:v;}
+/* v6.19: pixels are kept ONCE. Undo/redo snapshots (snapshotUndo) carry a short key for every big data: string (a picture's pixels);
+   the key -> pixels table is _imgStore. snapshotObjects() still writes the real pixels: it is for saving to disk / auto-save / projects. */
+var _imgStore={},_imgKeyOf=new Map(),_imgN=0,_histTrims=0;
+var HIST_MAX_N=80,HIST_MAX_CHARS=40e6;   /* history is bounded by entries AND by total characters */
+function _isBigData(v){return typeof v==='string'&&v.length>2048&&v.lastIndexOf('data:',0)===0;}
+function _internSrc(v){var k=_imgKeyOf.get(v);if(k===undefined){k='\u0001img:'+(++_imgN);_imgKeyOf.set(v,k);_imgStore[k]=v;}return k;}
+function _undoRep(k,v){if(k==='img')return undefined;return _isBigData(v)?_internSrc(v):v;}
+function _reviveRep(k,v){
+  if(typeof v!=='string')return v;
+  if(v.charCodeAt(0)===1&&v.lastIndexOf('\u0001img:',0)===0)return _imgStore[v]!==undefined?_imgStore[v]:v;
+  if(_isBigData(v))return _imgStore[_internSrc(v)];   /* one shared copy of the pixels for every object that uses them */
+  return v;
+}
+function snapshotUndo(){return JSON.stringify(objects,_undoRep);}
+function histChars(list){var n=0;for(var i=0;i<list.length;i++)n+=list[i].length;return n;}
+function histTrim(){
+  var tot=histChars(undoStack)+histChars(redoStack);
+  while(undoStack.length>HIST_MAX_N||(tot>HIST_MAX_CHARS&&undoStack.length>1)){tot-=undoStack.shift().length;}
+  while(tot>HIST_MAX_CHARS&&redoStack.length>0){tot-=redoStack.shift().length;}
+  if((++_histTrims)%20===0)gcImages();
+}
+function pushSnap(snap){undoStack.push(snap);redoStack=[];histTrim();}
+/* forget pixels that no snapshot, no object and no parked PNG canvas refers to any more */
+function gcImages(){
+  try{
+    var used={},re=/\\u0001img:(\d+)/g;   /* in snapshot text the key is written as the 6 characters \u0001 */
+    function scan(str){var m;if(!str)return;re.lastIndex=0;while((m=re.exec(str)))used['\u0001img:'+m[1]]=1;}
+    function scanDoc(objs,u,r){scan(JSON.stringify(objs,_undoRep));(u||[]).forEach(scan);(r||[]).forEach(scan);}
+    scanDoc(objects,undoStack,redoStack);
+    if(window.__parkedDocs)window.__parkedDocs().forEach(function(d){scanDoc(d.objects,d.undo,d.redo);});
+    if(typeof dragSnap==='string')scan(dragSnap);
+    Object.keys(_imgStore).forEach(function(k){if(!used[k]){_imgKeyOf.delete(_imgStore[k]);delete _imgStore[k];}});
+    Object.keys(_imgCache).forEach(function(k){if(_isBigData(k)&&!_imgKeyOf.has(k))delete _imgCache[k];});
+  }catch(e){}
+}
 function snapshotObjects(){return JSON.stringify(objects,_noImg);}
 function restoreObjects(json){
-  var arr=JSON.parse(json);
+  var arr=json.indexOf('data:')>=0||json.indexOf('\\u0001img:')>=0?JSON.parse(json,_reviveRep):JSON.parse(json);
   arr.forEach(function(o){
     if(o.type==='image'&&o.src){
       var im=_imgCache[o.src];
@@ -384,7 +419,7 @@ function restoreObjects(json){
   });
   return arr;
 }
-function cloneList(list){return restoreObjects(JSON.stringify(list,_noImg));}
+function cloneList(list){return restoreObjects(JSON.stringify(list,_undoRep));}
 
 /* ---------- geometry helpers ---------- */
 /* ---------- v6.13: rotation of images and text (o.rot, degrees, about the centre of the unrotated box) ---------- */
@@ -577,14 +612,14 @@ function beginObjectDrag(hit,pt,e){
   else{selIdx=hit;sel=ho;updateTransform();refreshLayers();draw();}
   if(ho.locked)return;
   dragging=true;dragMoved=false;dragHit=hit;
-  dragStartPt={x:pt.x,y:pt.y};dragAnchor={x:ho.x,y:ho.y};dragSnap=snapshotObjects();
+  dragStartPt={x:pt.x,y:pt.y};dragAnchor={x:ho.x,y:ho.y};dragSnap=snapshotUndo();
 }
 function doDrag(pt){
   if(!dragMoved){
     /* ignore sub-3px jitter so a plain click never moves or dirties the document */
     if(Math.hypot(pt.x-dragStartPt.x,pt.y-dragStartPt.y)*zoom<3)return;
     dragMoved=true;
-    undoStack.push(dragSnap);if(undoStack.length>80)undoStack.shift();redoStack=[];
+    pushSnap(dragSnap);
   }
   var dx=snap(dragAnchor.x+(pt.x-dragStartPt.x))-sel.x,dy=snap(dragAnchor.y+(pt.y-dragStartPt.y))-sel.y;
   if(dx||dy){
@@ -617,7 +652,7 @@ function tryBeginResize(pt){
   var b=selectionBounds();
   var list=selectedObjects().filter(function(o){return !o.locked;});
   var opp=[[b.x+b.w,b.y+b.h],[b.x,b.y+b.h],[b.x+b.w,b.y],[b.x,b.y]][h];
-  resizeOp={h:h,anchor:opp,b:b,moved:false,snapshot:snapshotObjects(),
+  resizeOp={h:h,anchor:opp,b:b,moved:false,snapshot:snapshotUndo(),
     orig:list.map(function(o){return{o:o,c:Object.assign({},o)};})};
   return true;
 }
@@ -631,7 +666,7 @@ function doResize(pt,e){
   if(b.h>1)sy=Math.max(sy,4/b.h);
   if(!ro.moved){
     if(Math.abs(sx-1)<1e-3&&Math.abs(sy-1)<1e-3)return;
-    ro.moved=true;undoStack.push(ro.snapshot);if(undoStack.length>80)undoStack.shift();redoStack=[];
+    ro.moved=true;pushSnap(ro.snapshot);
   }
   ro.orig.forEach(function(r){scaleObj(r.o,r.c,sx,sy,ro.anchor[0],ro.anchor[1]);});
   updateTransform();draw();
@@ -1048,9 +1083,9 @@ function drawRulers(){
   ctx.fillStyle='#2b3550';ctx.fillRect(0,0,22,22);
 }
 
-function pushUndo(){undoStack.push(snapshotObjects());if(undoStack.length>80)undoStack.shift();redoStack=[];}
-function undo(){if(!undoStack.length)return;redoStack.push(snapshotObjects());objects=restoreObjects(undoStack.pop());sel=null;selIdx=-1;selIds=[];refreshLayers();draw();}
-function redo(){if(!redoStack.length)return;undoStack.push(snapshotObjects());objects=restoreObjects(redoStack.pop());sel=null;selIdx=-1;selIds=[];refreshLayers();draw();}
+function pushUndo(){pushSnap(snapshotUndo());}
+function undo(){if(!undoStack.length)return;redoStack.push(snapshotUndo());objects=restoreObjects(undoStack.pop());histTrim();sel=null;selIdx=-1;selIds=[];refreshLayers();draw();}
+function redo(){if(!redoStack.length)return;undoStack.push(snapshotUndo());objects=restoreObjects(redoStack.pop());histTrim();sel=null;selIdx=-1;selIds=[];refreshLayers();draw();}
 
 function refreshLayers(){
   var el=document.getElementById('layerList');
@@ -1386,31 +1421,9 @@ document.addEventListener('paste',function(e){
   }
 });
 
-// === AUTO-SAVE ===
-var autoSaveTimer=null;
-function startAutoSave(){
-  autoSaveTimer=setInterval(function(){
-    try{
-      if(window.__pngMode)return;
-      var data=JSON.stringify({objects:JSON.parse(snapshotObjects()),nextId:nextId,ts:Date.now()});
-      localStorage.setItem('sitc_autosave',data);
-    }catch(e){}
-  },30000); // every 30 seconds
-}
-function loadAutoSave(){
-  try{
-    var data=localStorage.getItem('sitc_autosave');
-    if(data){
-      var p=JSON.parse(data);
-      if(p.objects&&p.objects.length>0){
-        if(confirm('Restore auto-saved project? ('+p.objects.length+' objects from '+new Date(p.ts).toLocaleString()+')')){
-          objects=restoreObjects(JSON.stringify(p.objects));nextId=p.nextId||objects.length+1;
-          refreshLayers();draw();toast('Auto-save restored!');
-        }
-      }
-    }
-  }catch(e){}
-}
+// === AUTO-SAVE (v6.19: the work is done by src/autosave.js: IndexedDB, only when something changed, and failures are reported) ===
+function startAutoSave(){if(window.__autoSave)window.__autoSave.start();}
+function loadAutoSave(){if(window.__autoSave)window.__autoSave.load();}
 setTimeout(function(){loadAutoSave();startAutoSave();},500);
 
 // === EYEDROPPER TOOL ===
@@ -1755,7 +1768,7 @@ html.big .hbtn,html.big .ninput,html.big label,html.big select,html.big input{fo
 html.rm *,html.rm *::before,html.rm *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}
 
-/* ===== v6.18 soft modern dark look (visual polish only: no layout or feature changes) ===== */
+/* ===== v6.19 soft modern dark look (visual polish only: no layout or feature changes) ===== */
 :root {
   --ws1:#3a3b47; --ws2:#2a2b34; --chrome:#22232b; --chrome2:#2d2e38; --chrome-line:#3d3e4b;
   --panel:#1d1e26; --card:#262731; --field:#15161c; --line:#33343f; --line2:#444557;
@@ -14092,6 +14105,7 @@ var qrcode = function() {
     if (!chk) { var k = document.createElement('canvas'); k.width = k.height = 32; var x = k.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 32, 32); x.fillStyle = '#d4d8e4'; x.fillRect(0, 0, 16, 16); x.fillRect(16, 16, 16, 16); chk = c.createPattern(k, 'repeat'); }
     c.fillStyle = chk; c.fillRect(0, 0, matW, matH);
   };
+  window.__parkedDocs = function () { return docs.filter(function (d) { return d.parked; }).map(function (d) { return { objects: d.parked.objects, undo: d.parked.undo, redo: d.parked.redo }; }); };
   function park() { return { objects: objects, matW: matW, matH: matH, undo: undoStack, redo: redoStack, zoom: zoom, panX: panX, panY: panY }; }
   function unpark(d) { objects = d.objects; matW = d.matW; matH = d.matH; undoStack = d.undo; redoStack = d.redo; }
   function activate(i) {
@@ -14936,8 +14950,8 @@ var qrcode = function() {
   };
 
   /* ----- interaction ----- */
-  function begin(e, o, kind, extra) { e.stopImmediatePropagation(); e.preventDefault(); op = Object.assign({ kind: kind, o: o, snap: snapshotObjects(), moved: false }, extra || {}); }
-  function commit() { if (op && !op.moved) { undoStack.push(op.snap); if (undoStack.length > 80) undoStack.shift(); redoStack = []; op.moved = true; } }
+  function begin(e, o, kind, extra) { e.stopImmediatePropagation(); e.preventDefault(); op = Object.assign({ kind: kind, o: o, snap: snapshotUndo(), moved: false }, extra || {}); }
+  function commit() { if (op && !op.moved) { pushSnap(op.snap); op.moved = true; } }
 
   cv.addEventListener('mousedown', function (e) {
     if (e.button !== 0 || e.altKey || (typeof tool !== 'undefined' && tool !== 'select')) return;
@@ -15472,6 +15486,83 @@ var qrcode = function() {
 
 </script>
 <script>
+/* v6.19 Auto-save. Replaces the old localStorage timer, which stored the whole design as one string (pictures included) and
+   silently stopped for good once a design passed the ~5 MB localStorage quota.
+   - Writes to IndexedDB (far larger quota), only when the design actually changed, every 30 s and when the tab is hidden.
+   - If a write fails you get a message once (and another when it works again); it is never swallowed.
+   - Reads the old localStorage auto-save too, so nothing saved by an earlier version is lost.
+   Public: window.__autoSave = { start, load, read, tick, status }. */
+(function () {
+  'use strict';
+  var DB = 'opencut-dsa-autosave', ST = 'kv', KEY = 'sitc_autosave';
+  var lastSig = null, busy = false, warned = false, lastOk = 0, lastErr = '', timer = null;
+
+  function open() {
+    return new Promise(function (res, rej) {
+      if (!window.indexedDB) return rej(new Error('IndexedDB is not available'));
+      var r; try { r = indexedDB.open(DB, 1); } catch (e) { return rej(e); }
+      r.onupgradeneeded = function () { r.result.createObjectStore(ST); };
+      r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; r.onblocked = function () { rej(new Error('database blocked')); };
+    });
+  }
+  function idb(mode, fn) {
+    return open().then(function (d) { return new Promise(function (res, rej) {
+      var t = d.transaction(ST, mode), q = fn(t.objectStore(ST));
+      t.oncomplete = function () { res(q && q.result); d.close(); }; t.onerror = t.onabort = function () { rej(t.error || new Error('write aborted')); d.close(); };
+    }); });
+  }
+  function reason(e) {
+    var n = e && e.name; if (n === 'QuotaExceededError') return 'the browser has no storage space left for this design';
+    return (e && (e.message || n)) || 'unknown error';
+  }
+  function fail(e) {
+    lastErr = reason(e);
+    if (!warned) { warned = true; if (typeof toast === 'function') toast('Auto-save is NOT working (' + lastErr + '). Your work is not being saved automatically: use Projects > Save to file to keep it.'); }
+  }
+  function ok() {
+    lastOk = Date.now(); lastErr = '';
+    if (warned) { warned = false; if (typeof toast === 'function') toast('Auto-save is working again'); }
+  }
+  function write(json) {
+    return idb('readwrite', function (s) { return s.put(json, KEY); }).then(function () { try { localStorage.removeItem(KEY); } catch (e) { } },
+      function (e) {
+        /* IndexedDB itself is unusable (e.g. private window): try the old way before giving up */
+        if (e && e.name === 'QuotaExceededError') throw e;
+        localStorage.setItem(KEY, json);
+      });
+  }
+  function tick() {
+    if (busy || window.__pngMode) return Promise.resolve(false);
+    var sig;
+    try { sig = snapshotUndo() + '|' + nextId + '|' + matW + 'x' + matH; } catch (e) { return Promise.resolve(false); }
+    if (sig === lastSig) return Promise.resolve(false);
+    busy = true;
+    var json; try { json = '{"objects":' + snapshotObjects() + ',"nextId":' + nextId + ',"ts":' + Date.now() + '}'; } catch (e) { busy = false; fail(e); return Promise.resolve(false); }
+    return write(json).then(function () { lastSig = sig; ok(); return true; }, function (e) { fail(e); return false; }).then(function (r) { busy = false; return r; });
+  }
+  function read() {
+    return idb('readonly', function (s) { return s.get(KEY); }).catch(function () { return null; }).then(function (v) {
+      if (!v) { try { v = localStorage.getItem(KEY); } catch (e) { v = null; } }
+      if (!v) return null; try { return JSON.parse(v); } catch (e) { return null; }
+    });
+  }
+  function load() {
+    return read().then(function (p) {
+      if (p && p.objects && p.objects.length > 0 && confirm('Restore auto-saved project? (' + p.objects.length + ' objects from ' + new Date(p.ts).toLocaleString() + ')')) {
+        objects = restoreObjects(JSON.stringify(p.objects)); nextId = p.nextId || objects.length + 1;
+        refreshLayers(); draw(); toast('Auto-save restored!');
+      }
+    }).catch(function () { });
+  }
+  function start() {
+    if (timer) return; timer = setInterval(tick, 30000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') tick(); });
+  }
+  window.__autoSave = { start: start, load: load, read: read, tick: tick, status: function () { return { ok: !lastErr, error: lastErr, lastOk: lastOk, warned: warned }; } };
+})();
+
+</script>
+<script>
 /* v6.16: project library. Projects are kept in this browser (IndexedDB) so you can keep several designs and switch between them.
    Header "Projects" button (Ctrl+Shift+O): save current, open, rename, duplicate, delete, plus file Save/Open and the auto-save restore.
    Saved projects (library and .json files) also keep ruler guides, mat size and the project name. */
@@ -15574,8 +15665,9 @@ var qrcode = function() {
     ov.querySelector('#projFileOpen').onclick = function () { close(); loadProject(); };
     ov.querySelector('#projNew').onclick = function () { if (window.__pngMode) return toast('Switch back to the mat first'); apply({ name: 'Untitled', objects: [], guides: { v: [], h: [] } }); curId = null; close(); };
     ov.querySelector('#projAuto').onclick = function () {
-      try { var p = JSON.parse(localStorage.getItem('sitc_autosave') || 'null'); if (!p || !p.objects || !p.objects.length) return toast('No auto-save found');
-        apply(p); curId = null; toast('Auto-save restored (' + new Date(p.ts).toLocaleString() + ')'); close(); } catch (e) { toast('Auto-save unreadable'); }
+      var rd = window.__autoSave ? window.__autoSave.read() : Promise.resolve(JSON.parse(localStorage.getItem('sitc_autosave') || 'null'));
+      rd.then(function (p) { if (!p || !p.objects || !p.objects.length) return toast('No auto-save found');
+        apply(p); curId = null; toast('Auto-save restored (' + new Date(p.ts).toLocaleString() + ')'); close(); }, function () { toast('Auto-save unreadable'); });
     };
     function render() {
       var box = ov.querySelector('#projList');

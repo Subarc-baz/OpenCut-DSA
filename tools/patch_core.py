@@ -283,6 +283,19 @@ rep("['Dbl-Click Text','Edit Text'],","['Arrows','Nudge selection 1 px (Shift = 
 rep("var t=document.createElement('div');t.className='toast';t.textContent=msg;","var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');t.textContent=msg;")
 rep("overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:500;backdrop-filter:blur(8px)';","overlay.id='shortcutsDlg';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Keyboard shortcuts');overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:500;backdrop-filter:blur(8px)';")
 
+# 10w. v6.19: undo history keeps pixels once (snapshotUndo/pushSnap/histTrim in core-engine.js); auto-save moves to src/autosave.js (IndexedDB, reports failures)
+rep("function pushUndo(){undoStack.push(snapshotObjects());if(undoStack.length>80)undoStack.shift();redoStack=[];}",
+    "function pushUndo(){pushSnap(snapshotUndo());}")
+rep("function undo(){if(!undoStack.length)return;redoStack.push(snapshotObjects());objects=restoreObjects(undoStack.pop());",
+    "function undo(){if(!undoStack.length)return;redoStack.push(snapshotUndo());objects=restoreObjects(undoStack.pop());histTrim();")
+rep("function redo(){if(!redoStack.length)return;undoStack.push(snapshotObjects());objects=restoreObjects(redoStack.pop());",
+    "function redo(){if(!redoStack.length)return;undoStack.push(snapshotUndo());objects=restoreObjects(redoStack.pop());histTrim();")
+rx(r"// === AUTO-SAVE ===.*?setTimeout\(function\(\)\{loadAutoSave\(\);startAutoSave\(\);\},500\);",
+   "// === AUTO-SAVE (v6.19: the work is done by src/autosave.js: IndexedDB, only when something changed, and failures are reported) ===\n"
+   "function startAutoSave(){if(window.__autoSave)window.__autoSave.start();}\n"
+   "function loadAutoSave(){if(window.__autoSave)window.__autoSave.load();}\n"
+   "setTimeout(function(){loadAutoSave();startAutoSave();},500);")
+
 # 11. machine layer markers + title
 rep('</script>\n</body>', '</script>\n<!--@@MACHINE@@-->\n</body>')
 rep('<title>Stick-it-too-Cricut — RICKET MAKER C-137</title>', '<title>OpenCut DSA</title>')
